@@ -9,6 +9,8 @@ need, in the order a real developer would write them. Checkpoints let you skip, 
 
 It is technology-independent: no framework or file layout is built into the extension.
 
+![Better Live Coding demo: each Enter types the next semantic step, with IntelliSense and parameter hints, while the output panel logs every verified step](docs/images/demo.gif)
+
 ## Features
 
 - **Semantic steps** – one Enter = one meaningful unit (a state group, a UI block, a function, an endpoint), even when

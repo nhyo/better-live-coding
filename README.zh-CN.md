@@ -9,6 +9,8 @@ Checkpoint 让你随时跳过、重来和恢复。
 
 扩展本身与技术栈无关：任何框架或文件结构都不会写死在扩展中。
 
+![Better Live Coding 演示：每按一次 Enter 输入下一个语义步骤，带 IntelliSense 和参数提示，输出面板记录每个已验证的步骤](docs/images/demo.gif)
+
 ## 功能
 
 - **语义步骤**：一次 Enter = 一个有意义的开发单元（一组状态、一个 UI 区块、一个函数、一个 endpoint），即使跨多个文件。
