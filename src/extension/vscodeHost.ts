@@ -10,9 +10,11 @@ import { ScrollPolicy } from '../config/types';
 import { EditorHost } from '../engine/host';
 import { EditSuppressor } from '../engine/suppressor';
 import { resolveInside } from '../checkpoints/fileStore';
-import { BOM, Eol, Position } from '../utilities/text';
+import { BOM, Eol, Position, normalizeEol } from '../utilities/text';
 import { isInside } from '../utilities/paths';
 import { t } from '../utilities/l10n';
+
+const RELOAD_TIMEOUT_MS = 2000;
 
 export class VscodeHost implements EditorHost {
   readonly suppressor = new EditSuppressor();
@@ -50,7 +52,10 @@ export class VscodeHost implements EditorHost {
     const uri = await this.uri(file);
     const document = this.document(uri);
     // A clean document whose file was deleted is a stale model, not a file.
-    if (document && (document.isDirty || (await fileExists(uri.fsPath)))) return document.getText();
+    if (document && (document.isDirty || (await fileExists(uri.fsPath)))) {
+      await reloaded(document);
+      return document.getText();
+    }
     try {
       return await fs.readFile(uri.fsPath, 'utf8');
     } catch (error) {
@@ -244,6 +249,18 @@ async function hasBom(target: string): Promise<boolean> {
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
     throw error;
+  }
+}
+
+/** VS Code shows a change by another program a moment later. Until then the document has the old text. */
+async function reloaded(document: vscode.TextDocument): Promise<void> {
+  const end = Date.now() + RELOAD_TIMEOUT_MS;
+  while (!document.isDirty && !document.isClosed) {
+    const text = await fs.readFile(document.uri.fsPath, 'utf8').catch(() => undefined);
+    // Files in another encoding cannot be compared.
+    if (text === undefined || text.includes('\uFFFD') || normalizeEol(text) === normalizeEol(document.getText())) return;
+    if (Date.now() >= end) return;
+    await new Promise((resolve) => setTimeout(resolve, 50));
   }
 }
 

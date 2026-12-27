@@ -10,6 +10,11 @@ All notable changes to this project are documented here. The format follows
 - *Edit Steps* can record new steps after any step, or before the first one. They are added to the presentation, and the steps
   after them are adapted.
 
+### Fixed
+
+- A file that another program changed just before *Run Next Step* is read with that change. The step stopped with an error
+  before, and undoing it put the old code back.
+
 ## [1.14.0] - 2026-12-27
 
 ### Added

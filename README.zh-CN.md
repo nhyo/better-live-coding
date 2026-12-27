@@ -370,6 +370,7 @@ npm run validate:schema       # Ajv 编译 Schema 并校验示例
 npm run validate:examples     # 对每个示例执行完整的 Validate Presentation
 npm run replay -- examples/basic-typescript --scenario   # 无界面完整回放（含 Human Mode 计时）
 npm run test:integration      # 真实 VS Code 扩展宿主集成测试
+npm run test:ui               # 在真实 VS Code 窗口里按键、点击并回答弹窗
 npm run scan                  # 敏感信息与本地路径扫描
 npm run package               # 打包 VSIX
 ```

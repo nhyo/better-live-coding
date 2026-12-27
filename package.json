@@ -551,6 +551,7 @@
     "pretest": "npm run compile",
     "test": "node --test out/test/*.test.js",
     "test:integration": "npm run compile && node out/test/integration/runTest.js",
+    "test:ui": "npm run compile && node out/test/integration/uiTest.js",
     "validate:schema": "node scripts/validate-schema.js",
     "validate:examples": "node scripts/validate-examples.js",
     "replay": "node scripts/replay-example.js",
