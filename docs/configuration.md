@@ -99,6 +99,7 @@ ends with one of the strings, the widget opens for `betterLiveCoding.suggestionV
 | Setting | Default | Description |
 | --- | --- | --- |
 | `betterLiveCoding.presentationFile` | `.better-live-coding/presentation.json` | Location of the presentation. |
+| `betterLiveCoding.recordingExclude` | build output, lock files, … | File and folder names that *Start Recording* ignores at any depth. |
 | `betterLiveCoding.humanMode` | `true` | Deterministic human rhythm. |
 | `betterLiveCoding.fixedTypingDelayMs` | `28` | Delay per character with Human Mode off. |
 | `betterLiveCoding.fastTypingDelayMinMs` / `MaxMs` | `12` / `25` | Fast pace range. |
@@ -119,5 +120,7 @@ ends with one of the strings, the widget opens for `betterLiveCoding.suggestionV
 | `.better-live-coding/presentation.json`, `presentation.schema.json`, `README.md` | *Initialize Presentation* (never overwrites). |
 | `.better-live-coding/checkpoints/initial.json` | *Generate Checkpoints* when you choose to capture the working directory. |
 | `.better-live-coding/checkpoints/manifest.json` | *Generate Checkpoints*. |
+| `.better-live-coding/recording.json` | *Start Recording* and *Record Step*; removed by *Finish Recording* and *Discard Recording*. |
+| `presentation.json`, `checkpoints/*` | *Finish Recording*; earlier versions are renamed to `*.backup-N.json`. |
 | `.better-live-coding/candidates.json` | *Generate Candidate Operations*. |
 | Declared files in the working directory | Steps, Skip, Restart, Restore. |

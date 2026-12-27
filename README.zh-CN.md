@@ -25,7 +25,7 @@ Checkpoint 让你随时跳过、重来和恢复。
 - **Checkpoint**：初始状态加每个步骤一个 checkpoint，崩溃或重载后可识别；Skip、Restart、Restore 只写入声明过的文件。
 - **配置验证**：Schema 规则、ID 唯一、路径安全、锚点存在且唯一、所有步骤完整试运行，并与预期最终目录比对。
 - **候选差异生成**：比较两个目录，生成带锚点的候选操作*草稿*，由你自行组织为语义步骤。
-- **隐私优先**：不联网、无遥测，从不读取 `.env*`、凭据或未声明文件。
+- **隐私优先**：不联网、无遥测，从不读取 `.env*` 或凭据。
 
 ## 安装
 
@@ -37,7 +37,24 @@ code --install-extension better-live-coding-1.0.1.vsix
 
 或在“扩展 → … → 从 VSIX 安装…”中选择文件。需要 VS Code 1.90 或更新版本。
 
-## 3 分钟快速开始
+## 录制演示
+
+创建演示最快的方式，是把代码正常写一遍：
+
+1. 打开项目，运行 **Better Live Coding: Start Recording**。
+2. 照常写代码，可以改任意多个文件。
+3. 每写完一步，运行 **Record Step**（`Ctrl+Alt+N` / `Cmd+Alt+N`，或点击状态栏）并输入标题。
+   **Undo Last Recorded Step** 只撤销最后一次标记，不会改动你的文件。
+4. 重复以上步骤，最后运行 **Finish Recording**，选择 *Play from the Beginning* 即可播放。
+
+每一步播放的是修改的*最终结果*，不包含打错和返工的过程。同一步内先新建文件，再从上到下编辑，最后删除文件；想换讲解顺序可以修改
+`presentation.json`。已有的演示会改名备份，不会被覆盖。重新加载窗口后可以继续录制。
+
+录制会保存并读取所选文件夹中的文本文件，并在 `.better-live-coding/recording.json` 中保留一份副本，直到完成或放弃录制。
+环境文件、凭据、`node_modules` 和版本控制目录永远不会被录制；构建产物和锁文件由 `betterLiveCoding.recordingExclude` 排除。
+二进制文件、非 UTF-8 文件和超过 512 KB 的文件会被跳过，并列在输出面板中。
+
+## 手动编写：3 分钟快速开始
 
 1. 在 VS Code 中打开项目文件夹。
 2. 运行 **Better Live Coding: Initialize Presentation**。它会创建 `.better-live-coding/`，包含可直接运行的示例配置、
@@ -148,6 +165,11 @@ Human Mode 默认开启，且完全确定（基于 seed、步骤、操作和字�
 | 命令 | 默认快捷键 |
 | --- | --- |
 | Better Live Coding: Initialize Presentation | |
+| Better Live Coding: Start Recording | |
+| Better Live Coding: Record Step | `Ctrl+Alt+N` / `Cmd+Alt+N`（录制中） |
+| Better Live Coding: Undo Last Recorded Step | |
+| Better Live Coding: Finish Recording | |
+| Better Live Coding: Discard Recording | |
 | Better Live Coding: Start Presentation Mode | |
 | Better Live Coding: Run Next Step | `Enter`（演示模式且编辑器获得焦点） |
 | Better Live Coding: Pause or Resume | `Ctrl+Alt+P` / `Cmd+Alt+P` |
@@ -175,7 +197,7 @@ Human Mode 默认开启，且完全确定（基于 seed、步骤、操作和字�
 - **Skip** 写入正在运行步骤的完整终点 checkpoint；**Restart Current Step** 回滚到正在运行的步骤（空闲时为刚播完的步骤）
   的起点并重新执行，若期间手动改过声明的文件会先询问；**Restore Checkpoint** /
   **Restart from Initial Checkpoint** 会先显示将被修改的文件。
-- 只会写入声明过的文件（操作目标和 `workspace.files`）。`.env*`、凭据、依赖目录和任何未声明文件都不会被读取或修改。
+- 只会写入声明过的文件（操作目标和 `workspace.files`）。`.env*`、凭据、依赖目录和任何未声明文件都不会被修改。
 - 保存使用 *Save without Formatting*，format-on-save、去除行尾空格、末尾换行等保存参与者都不会改写 checkpoint。支持 LF 与 CRLF；
   位置始终使用行列，从不使用原始 offset。
 
@@ -225,7 +247,7 @@ npm run package               # 打包 VSIX
 测试覆盖：配置解析、JSON Schema、无效 JSON、缺少字段、重复 ID、路径逃逸、锚点不存在/不唯一、所有操作类型、多操作事务、
 非线性文件顺序、状态机、重复 Enter、Pause/Resume、Skip、Restart、checkpoint 恢复、意外修改检测、LF/CRLF、不格式化保存、
 自身编辑事件抑制、确定性 Human Mode、快慢档及自动分类、最终目录验证、未声明文件不被修改、`.env.local` 隔离。
-集成测试在开启激进保存参与者的真实 VS Code 中端到端运行两个示例。CI 在 Windows 和 Linux 上运行全部检查。
+集成测试在开启激进保存参与者的真实 VS Code 中端到端运行示例和一次录制。CI 在 Windows 和 Linux 上运行全部检查。
 
 ## 架构
 
@@ -245,7 +267,7 @@ src/
 ## 隐私
 
 Better Live Coding 完全离线工作：无遥测、不发起网络请求、不上传或分享源代码、不执行 shell 命令、从不读取 `.env*` 或凭据、
-从不读写演示未声明的文件、不在日志中输出环境变量，并拒绝逃逸工作区的路径。详见 [SECURITY.md](SECURITY.md)。
+从不写入演示未声明的文件（仅在你录制或比较目录时读取）、不在日志中输出环境变量，并拒绝逃逸工作区的路径。详见 [SECURITY.md](SECURITY.md)。
 
 ## 已知限制
 

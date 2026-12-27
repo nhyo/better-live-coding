@@ -11,7 +11,7 @@ import { isInside } from '../utilities/paths';
 import { CHECKPOINT_DIRECTORY, INITIAL_SNAPSHOT, MANIFEST, loadProject } from '../presentation/project';
 import { generateCandidates, CandidateReport } from '../presentation/candidates';
 import { FileSet } from '../engine/operations';
-import { normalizeEol } from '../utilities/text';
+import { decodeText, normalizeEol } from '../utilities/text';
 import { Diagnostic } from '../config/types';
 
 export interface GenerateResult {
@@ -58,15 +58,6 @@ export async function readDirectoryFileSet(base: string): Promise<{ files: FileS
     else files[file] = normalizeEol(text);
   }
   return { files, skipped };
-}
-
-function decodeText(content: Uint8Array): string | undefined {
-  if (content.includes(0)) return undefined;
-  try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(content);
-  } catch {
-    return undefined;
-  }
 }
 
 export async function generateCandidateFile(root: string, start: string, end: string, output: string): Promise<CandidateReport> {

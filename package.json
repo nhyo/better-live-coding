@@ -36,7 +36,8 @@
     "Other"
   ],
   "activationEvents": [
-    "workspaceContains:.better-live-coding/presentation.json"
+    "workspaceContains:.better-live-coding/presentation.json",
+    "workspaceContains:.better-live-coding/recording.json"
   ],
   "main": "./out/src/extension/extension.js",
   "contributes": {
@@ -44,6 +45,31 @@
       {
         "command": "betterLiveCoding.initialize",
         "title": "Initialize Presentation",
+        "category": "Better Live Coding"
+      },
+      {
+        "command": "betterLiveCoding.startRecording",
+        "title": "Start Recording",
+        "category": "Better Live Coding"
+      },
+      {
+        "command": "betterLiveCoding.recordStep",
+        "title": "Record Step",
+        "category": "Better Live Coding"
+      },
+      {
+        "command": "betterLiveCoding.undoRecordedStep",
+        "title": "Undo Last Recorded Step",
+        "category": "Better Live Coding"
+      },
+      {
+        "command": "betterLiveCoding.finishRecording",
+        "title": "Finish Recording",
+        "category": "Better Live Coding"
+      },
+      {
+        "command": "betterLiveCoding.discardRecording",
+        "title": "Discard Recording",
         "category": "Better Live Coding"
       },
       {
@@ -141,6 +167,12 @@
         "key": "ctrl+alt+q",
         "mac": "cmd+alt+q",
         "when": "betterLiveCoding.presentationMode"
+      },
+      {
+        "command": "betterLiveCoding.recordStep",
+        "key": "ctrl+alt+n",
+        "mac": "cmd+alt+n",
+        "when": "betterLiveCoding.recording && !betterLiveCoding.presentationMode"
       }
     ],
     "viewsContainers": {
@@ -174,6 +206,36 @@
           "type": "string",
           "default": ".better-live-coding/presentation.json",
           "markdownDescription": "Workspace-relative path of the presentation file."
+        },
+        "betterLiveCoding.recordingExclude": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "dist",
+            "build",
+            "out",
+            "target",
+            "coverage",
+            "vendor",
+            "__pycache__",
+            ".venv",
+            "venv",
+            ".idea",
+            ".vscode",
+            ".DS_Store",
+            "package-lock.json",
+            "npm-shrinkwrap.json",
+            "yarn.lock",
+            "pnpm-lock.yaml",
+            "bun.lock",
+            "Cargo.lock",
+            "poetry.lock",
+            "composer.lock",
+            "Gemfile.lock"
+          ],
+          "markdownDescription": "File and folder names that *Start Recording* ignores at any depth. Environment files, credentials, `node_modules` and VCS folders are always ignored."
         },
         "betterLiveCoding.humanMode": {
           "type": "boolean",
@@ -270,6 +332,30 @@
           "description": "Trigger IntelliSense after `identifier.` and parameter hints after `identifier(` while typing. Candidates are only shown, never accepted."
         }
       }
+    },
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "betterLiveCoding.startRecording",
+          "when": "!betterLiveCoding.recording"
+        },
+        {
+          "command": "betterLiveCoding.recordStep",
+          "when": "betterLiveCoding.recording"
+        },
+        {
+          "command": "betterLiveCoding.undoRecordedStep",
+          "when": "betterLiveCoding.recording"
+        },
+        {
+          "command": "betterLiveCoding.finishRecording",
+          "when": "betterLiveCoding.recording"
+        },
+        {
+          "command": "betterLiveCoding.discardRecording",
+          "when": "betterLiveCoding.recording"
+        }
+      ]
     }
   },
   "scripts": {

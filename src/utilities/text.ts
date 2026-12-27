@@ -31,6 +31,16 @@ export function normalizeEol(text: string): string {
   return (text.startsWith(BOM) ? text.slice(BOM.length) : text).replace(/\r\n?/g, '\n');
 }
 
+/** Decodes UTF-8 text; undefined for binary content and other encodings. */
+export function decodeText(content: Uint8Array): string | undefined {
+  if (content.includes(0)) return undefined;
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(content);
+  } catch {
+    return undefined;
+  }
+}
+
 /** Detects the dominant line ending of a document. Defaults to LF. */
 export function detectEol(text: string, fallback: Eol = 'lf'): Eol {
   const crlf = (text.match(/\r\n/g) ?? []).length;

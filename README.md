@@ -13,6 +13,7 @@ It is technology-independent: no framework or file layout is built into the exte
 
 ## Features
 
+- **Recording mode** – write the code once, mark each finished step, and get a playable presentation without editing JSON.
 - **Semantic steps** – one Enter = one meaningful unit (a state group, a UI block, a function, an endpoint), even when
   it touches several files. Chapters and steps show as `Stage 2 · Step 3/6`.
 - **Ten operation types** – `insertBefore`, `insertAfter`, `replace`, `delete`, `createFile`, `deleteFile`,
@@ -32,7 +33,7 @@ It is technology-independent: no framework or file layout is built into the exte
   and comparison with an expected final directory.
 - **Candidate diff generator** – proposes anchored operations between two directories as a *draft* you organise into
   semantic steps yourself.
-- **Private by design** – no network, no telemetry, never reads `.env*`, credentials or undeclared files.
+- **Private by design** – no network, no telemetry, never reads `.env*` or credentials.
 
 ## Installation
 
@@ -45,7 +46,26 @@ code --install-extension better-live-coding-1.0.1.vsix
 
 or use *Extensions → … → Install from VSIX…*. Requires VS Code 1.90 or newer.
 
-## Quick start (3 minutes)
+## Record a presentation
+
+The fastest way to create a presentation is to write the code once:
+
+1. Open your project and run **Better Live Coding: Start Recording**.
+2. Write code as usual, in as many files as you like.
+3. When a step is finished, run **Record Step** (`Ctrl+Alt+N` / `Cmd+Alt+N`, or click the status bar item) and give it a
+   title. **Undo Last Recorded Step** removes the last mark without touching your files.
+4. Repeat, then run **Finish Recording** and choose *Play from the Beginning*.
+
+Each step replays the *result* of your edits, not typos and detours. Within a step, new files come first, then edits from
+top to bottom, then deletions; adjust `presentation.json` if you want to explain it in another order. An existing
+presentation is renamed to a backup, never overwritten. A recording survives a window reload.
+
+Recording saves and reads the text files of the chosen folder and stores a copy in `.better-live-coding/recording.json`
+until you finish or discard it. Environment files, credentials, `node_modules` and VCS folders are never recorded;
+build output and lock files are ignored through `betterLiveCoding.recordingExclude`. Binary files, non-UTF-8 files and
+files over 512 KB are skipped and listed in the output panel.
+
+## Quick start by hand (3 minutes)
 
 1. Open your project folder in VS Code.
 2. Run **Better Live Coding: Initialize Presentation**. It creates `.better-live-coding/` with a runnable starter
@@ -173,6 +193,11 @@ Disable with `betterLiveCoding.editorEffects: false` or `"effects": { "auto": fa
 | Command | Default key |
 | --- | --- |
 | Better Live Coding: Initialize Presentation | |
+| Better Live Coding: Start Recording | |
+| Better Live Coding: Record Step | `Ctrl+Alt+N` / `Cmd+Alt+N` (while recording) |
+| Better Live Coding: Undo Last Recorded Step | |
+| Better Live Coding: Finish Recording | |
+| Better Live Coding: Discard Recording | |
 | Better Live Coding: Start Presentation Mode | |
 | Better Live Coding: Run Next Step | `Enter` (presentation mode, editor focused) |
 | Better Live Coding: Pause or Resume | `Ctrl+Alt+P` / `Cmd+Alt+P` |
@@ -204,7 +229,7 @@ After *Exit Presentation Mode* Enter behaves normally again. Clicking the status
   the meantime. **Restore Checkpoint** / **Restart from Initial Checkpoint** show the files to be changed
   first.
 - Only declared files (operation targets and `workspace.files`) are ever written. `.env*`, credentials, dependency
-  folders and anything undeclared are never read or modified.
+  folders and anything undeclared are never modified.
 - Saves use *Save without Formatting*, so format-on-save, trim-whitespace and final-newline participants cannot change a
   checkpoint. Both LF and CRLF files are supported; positions are always line/column, never raw offsets.
 
@@ -263,7 +288,7 @@ escapes, missing and ambiguous anchors, every operation type, multi-operation tr
 state machine, double-Enter protection, pause/resume, skip, restart, checkpoint restore, unexpected-modification
 detection, LF/CRLF, save-without-formatting, own-edit suppression, deterministic Human Mode, both paces and their
 automatic classification, final-directory validation, untouched undeclared files and `.env.local` isolation. The
-integration suite drives both examples end-to-end in a real VS Code with aggressive save participants enabled. CI runs
+integration suites drive the example and a recording end-to-end in a real VS Code with aggressive save participants enabled. CI runs
 everything on Windows and Linux.
 
 ## Architecture
@@ -285,8 +310,8 @@ The engine never imports `vscode`; the same code runs in tests, in headless repl
 ## Privacy
 
 Better Live Coding works offline. It has no telemetry, makes no network requests, does not upload or share source code,
-does not run shell commands, never reads `.env*` files or credentials, never reads or writes files that the
-presentation does not declare, never logs environment variables, and rejects paths that escape the workspace. See
+does not run shell commands, never reads `.env*` files or credentials, never writes files that the
+presentation does not declare (and reads them only when you record or compare folders), never logs environment variables, and rejects paths that escape the workspace. See
 [SECURITY.md](SECURITY.md).
 
 ## Known limitations

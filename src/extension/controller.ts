@@ -28,7 +28,9 @@ export class Controller implements vscode.Disposable {
   private host: VscodeHost | undefined;
   private project: Project | undefined;
   private active = false;
-  private readonly output: vscode.OutputChannel;
+  /** Set on activation; a presentation must not rewrite files that are being recorded. */
+  recorder: { readonly isRecording: boolean; resume(): Promise<void> } | undefined;
+  readonly output: vscode.OutputChannel;
   private readonly statusItem: vscode.StatusBarItem;
   private readonly disposables: vscode.Disposable[] = [];
 
@@ -94,6 +96,11 @@ export class Controller implements vscode.Disposable {
     if (this.active) {
       vscode.window.showInformationMessage('Better Live Coding presentation mode is already active.');
       return true;
+    }
+    await this.recorder?.resume();
+    if (this.recorder?.isRecording) {
+      vscode.window.showWarningMessage('A recording is in progress. Finish or discard it before presenting.');
+      return false;
     }
     const folder = await this.pickFolder(true);
     if (!folder) {
@@ -173,6 +180,10 @@ export class Controller implements vscode.Disposable {
       6000
     );
     return true;
+  }
+
+  get presenting(): boolean {
+    return this.active;
   }
 
   async nextStep(): Promise<void> {
@@ -526,11 +537,11 @@ export class Controller implements vscode.Disposable {
     return resolvePacing(partial);
   }
 
-  private configFile(): string {
+  configFile(): string {
     return vscode.workspace.getConfiguration('betterLiveCoding').get<string>('presentationFile') || CONFIG_FILE;
   }
 
-  private async pickFolder(requireConfig: boolean): Promise<vscode.WorkspaceFolder | undefined> {
+  async pickFolder(requireConfig: boolean): Promise<vscode.WorkspaceFolder | undefined> {
     const folders = vscode.workspace.workspaceFolders ?? [];
     const candidates: vscode.WorkspaceFolder[] = [];
     for (const folder of folders) {

@@ -5,6 +5,7 @@
  *
  *   VSCODE_EXECUTABLE=/path/to/code node out/test/integration/runTest.js
  *
+ * Pass `basic-typescript` or `recording` to run only one of the suites.
  * Without VSCODE_EXECUTABLE, @vscode/test-electron downloads a stable build.
  */
 import * as fs from 'node:fs';
@@ -46,6 +47,8 @@ async function main(): Promise<void> {
     delete data.$schema;
     fs.writeFileSync(config, JSON.stringify(data, null, 2));
   }
+  fs.mkdirSync(path.join(workspace, 'recording'), { recursive: true });
+  fs.writeFileSync(path.join(workspace, 'recording', 'app.ts'), 'const first = 1;\n\nconsole.log(first);\n');
   const userData = path.join(temp, 'user-data');
   fs.mkdirSync(path.join(userData, 'User'), { recursive: true });
   // Aggressive save participants: they must NOT change checkpointed files.
@@ -72,13 +75,16 @@ async function main(): Promise<void> {
     )
   );
   let exitCode = 0;
-  for (const name of ['basic-typescript']) {
+  const suites: Record<string, string> = { 'basic-typescript': 'suite.js', recording: 'recordingSuite.js' };
+  const selected = process.argv.slice(2);
+  for (const [name, suite] of Object.entries(suites)) {
+    if (selected.length > 0 && !selected.includes(name)) continue;
     console.log(`
 === Integration: ${name} ===`);
     const code = await runTests({
       vscodeExecutablePath: process.env.VSCODE_EXECUTABLE || undefined,
       extensionDevelopmentPath: process.env.BLC_EXTENSION_PATH || root,
-      extensionTestsPath: path.join(__dirname, 'suite.js'),
+      extensionTestsPath: path.join(__dirname, suite),
       extensionTestsEnv: { BLC_EXAMPLE: name },
       launchArgs: [
         path.join(workspace, name),

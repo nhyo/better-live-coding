@@ -1,14 +1,22 @@
 import * as vscode from 'vscode';
 import { Controller } from './controller';
 import { PreviewViewProvider } from './previewView';
+import { Recorder } from './recorder';
 
-export function activate(context: vscode.ExtensionContext): { controller: Controller } {
+export function activate(context: vscode.ExtensionContext): { controller: Controller; recorder: Recorder } {
   const preview = new PreviewViewProvider();
   const controller = new Controller(context, preview);
-  context.subscriptions.push(controller, vscode.window.registerWebviewViewProvider(PreviewViewProvider.viewId, preview));
+  const recorder = new Recorder(controller);
+  controller.recorder = recorder;
+  context.subscriptions.push(controller, recorder, vscode.window.registerWebviewViewProvider(PreviewViewProvider.viewId, preview));
 
   const commands: Record<string, () => Promise<unknown>> = {
     'betterLiveCoding.initialize': () => controller.initialize(),
+    'betterLiveCoding.startRecording': () => recorder.start(),
+    'betterLiveCoding.recordStep': () => recorder.record(),
+    'betterLiveCoding.undoRecordedStep': () => recorder.undo(),
+    'betterLiveCoding.finishRecording': () => recorder.finish(),
+    'betterLiveCoding.discardRecording': () => recorder.discard(),
     'betterLiveCoding.start': () => controller.start(),
     'betterLiveCoding.nextStep': () => controller.nextStep(),
     'betterLiveCoding.pauseResume': () => controller.pauseResume(),
@@ -33,7 +41,8 @@ export function activate(context: vscode.ExtensionContext): { controller: Contro
       })
     );
   }
-  return { controller };
+  void recorder.resume();
+  return { controller, recorder };
 }
 
 export function deactivate(): void {
