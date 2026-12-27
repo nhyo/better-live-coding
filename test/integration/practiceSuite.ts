@@ -5,16 +5,17 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 
 interface Api {
+  stepEditor: { apply(root: string, edit: object): Promise<void> };
   controller: {
     presenting: boolean;
     practice: { hint: number; files: { file: string; kind: string }[] };
-    session?: { running: boolean; machine: { completedSteps: number } };
+    session?: { steps: { step: { title: string; objective?: string } }[]; running: boolean; machine: { completedSteps: number } };
   };
 }
 
 export async function run(): Promise<void> {
   const log = (message: string) => console.log(`  [practice] ${message}`);
-  const { controller } = (await vscode.extensions.getExtension('better-live-coding.better-live-coding')!.activate()) as Api;
+  const { controller, stepEditor } = (await vscode.extensions.getExtension('better-live-coding.better-live-coding')!.activate()) as Api;
   const root = vscode.workspace.workspaceFolders![0].uri.fsPath;
   const app = path.join(root, 'app.ts');
   const command = (name: string) => vscode.commands.executeCommand(`betterLiveCoding.${name}`);
@@ -24,7 +25,11 @@ export async function run(): Promise<void> {
     assert.ok(condition(), label);
   };
 
+  await stepEditor.apply(root, { kind: 'objective', step: 0, objective: 'Declare second' });
   await command('startPractice');
+  assert.equal(controller.session!.steps[0].step.objective, 'Declare second');
+  await assert.rejects(stepEditor.apply(root, { kind: 'merge', step: 0 }), /Exit/);
+  log('✓ steps can be described, but not while practicing');
   assert.equal(done(), 0);
   assert.deepEqual(controller.practice.files.map((item) => item.file), ['app.ts']);
   const editor = await vscode.window.showTextDocument(vscode.Uri.file(app));

@@ -5,6 +5,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- *Edit Steps*: change titles, describe objectives, join steps and group them into chapters without editing JSON. The
+  presented code always stays the same.
+
 ## [1.5.0] - 2026-12-27
 
 ### Added

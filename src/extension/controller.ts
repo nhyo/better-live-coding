@@ -622,6 +622,15 @@ export class Controller implements vscode.Disposable {
     await vscode.commands.executeCommand('betterLiveCoding.preview.focus');
   }
 
+  /** Shows a presentation that was just changed. Its positions may differ, so nothing of the last session is kept. */
+  async reloadPreview(root: string): Promise<void> {
+    if (this.active) return;
+    const { project } = await loadProject(root, { configFile: this.configFile() });
+    this.session = undefined;
+    this.project = project?.checkpoints ? project : undefined;
+    this.refreshPreview();
+  }
+
   async generateCheckpoints(): Promise<void> {
     const folder = await this.pickFolder(true);
     if (!folder) {

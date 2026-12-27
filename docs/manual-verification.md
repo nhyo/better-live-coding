@@ -20,6 +20,7 @@ a person before presenting:
       after *Reload Window* the status bar and the Recording panel show the recording again.
 - [ ] *Create Presentation from Git Commits*: check commits in the list, enter a title and play; with an uncommitted change in
       one of the files the warning lists it.
+- [ ] *Edit Steps*: every entry of the menu works, and after a change the list opens again at the same step.
 - [ ] Practice: write a step by hand; the links in the Steps panel work; *Write this step for me* and *Start this step again*
       ask before replacing your code; Enter, suggestions and Tab behave normally.
 - [ ] Improvise: change the line that the next step edits and press Enter; the dialog shows both versions, and *Keep Mine*

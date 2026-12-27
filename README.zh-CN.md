@@ -85,6 +85,16 @@ code --install-extension better-live-coding-1.5.0.vsix
 不导入的文件与录制相同：环境文件、凭据、构建产物、锁文件、二进制文件和超过 512 KB 的文件，另外还有链接、子模块和 Git LFS 文件。
 提交历史通过 VS Code 自带的 Git 扩展读取，不会改动你的分支、提交和暂存区。
 
+## 编辑步骤
+
+录制或导入的步骤只有标题。运行 **Better Live Coding: Edit Steps**（编辑步骤，也可以从 Recording 面板打开）可以：
+
+- 修改步骤标题，或填写目标说明；说明会显示在步骤面板里，练习模式的学员也能看到；
+- 把一步与下一步合并，例如导入的提交太零碎时；
+- 从某一步开始新章节，重命名章节，或并入上一章。
+
+这些修改不会改变演示的代码，但会被视为演示的新版本：演示或练习到一半时保存的进度会重新开始。
+
 ## 手动编写：3 分钟快速开始
 
 1. 在 VS Code 中打开项目文件夹。
@@ -213,6 +223,7 @@ Human Mode 默认开启，且完全确定（基于 seed、步骤、操作和字�
 | Better Live Coding: Preview Steps | 预览步骤 | |
 | Better Live Coding: Generate Checkpoints | 生成检查点 | |
 | Better Live Coding: Generate Candidate Operations from Two Directories | 对比两个目录并生成候选操作 | |
+| Better Live Coding: Edit Steps | 编辑步骤 | |
 | Better Live Coding: Start Practice Mode | 开始练习 | |
 | Better Live Coding: Practice: Show a Hint | 练习：给我提示 | `Ctrl+Alt+H` / `Cmd+Alt+H`（练习中） |
 | Better Live Coding: Practice: Compare with the Solution | 练习：对比答案 | |
