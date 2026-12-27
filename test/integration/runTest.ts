@@ -135,6 +135,7 @@ async function main(): Promise<void> {
 === Integration: ${name} ===`);
     const code = await runTests({
       vscodeExecutablePath: process.env.VSCODE_EXECUTABLE || undefined,
+      version: process.env.VSCODE_VERSION,
       extensionDevelopmentPath: process.env.BLC_EXTENSION_PATH || root,
       extensionTestsPath: path.join(__dirname, suite),
       extensionTestsEnv: { BLC_EXAMPLE: name },

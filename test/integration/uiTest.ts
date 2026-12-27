@@ -11,7 +11,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { downloadAndUnzipVSCode } from '@vscode/test-electron';
-import { Window, until } from './driver';
+import { Window, pause, until } from './driver';
 
 const START = 'const first = 1;\n\nconsole.log(first);\n';
 const STEPS = [
@@ -34,35 +34,40 @@ async function main(): Promise<void> {
   fs.writeFileSync(path.join(own, 'checkpoints', 'initial.json'), JSON.stringify({ version: 1, files: { 'app.ts': { eol: 'lf', text: START }, 'helper.ts': null } }));
   const userData = path.join(temp, 'user-data');
   fs.mkdirSync(path.join(userData, 'User'), { recursive: true });
-  const instant = Object.fromEntries(['fixedTypingDelayMs', 'thinkingPauseMs', 'fileSwitchPauseMs', 'suggestionVisibleMs'].map((name) => [`betterLiveCoding.${name}`, 0]));
-  fs.writeFileSync(
-    path.join(userData, 'User', 'settings.json'),
-    JSON.stringify({
-      // Drawn by the window itself instead of the operating system.
-      'window.dialogStyle': 'custom',
-      'files.simpleDialog.enable': true,
-      'chat.disableAIFeatures': true,
-      'workbench.secondarySideBar.defaultVisibility': 'hidden',
-      'workbench.startupEditor': 'none',
-      'security.workspace.trust.enabled': false,
-      'editor.autoClosingBrackets': 'never',
-      'editor.autoClosingQuotes': 'never',
-      'editor.autoIndent': 'none',
-      'files.eol': '\n',
-      'betterLiveCoding.humanMode': false,
-      'betterLiveCoding.editorEffects': false,
-      ...instant
-    })
-  );
-  const executable = process.env.VSCODE_EXECUTABLE || (await downloadAndUnzipVSCode());
+  const delays = (typing: number) => Object.fromEntries(['fixedTypingDelayMs', 'thinkingPauseMs', 'fileSwitchPauseMs', 'suggestionVisibleMs'].map((name) => [`betterLiveCoding.${name}`, name === 'fixedTypingDelayMs' ? typing : 0]));
+  const configure = (typing: number) =>
+    fs.writeFileSync(
+      path.join(userData, 'User', 'settings.json'),
+      JSON.stringify({
+        // Drawn by the window itself instead of the operating system.
+        'window.dialogStyle': 'custom',
+        'files.simpleDialog.enable': true,
+        'chat.disableAIFeatures': true,
+        'workbench.secondarySideBar.defaultVisibility': 'hidden',
+        'workbench.startupEditor': 'none',
+        'security.workspace.trust.enabled': false,
+        'editor.autoClosingBrackets': 'never',
+        'editor.autoClosingQuotes': 'never',
+        'editor.autoIndent': 'none',
+        'files.eol': '\n',
+        'betterLiveCoding.humanMode': false,
+        'betterLiveCoding.editorEffects': false,
+        ...delays(typing)
+      })
+    );
+  configure(0);
+  const executable = process.env.VSCODE_EXECUTABLE || (await downloadAndUnzipVSCode(process.env.VSCODE_VERSION));
   const args = [root, `--extensionDevelopmentPath=${process.env.BLC_EXTENSION_PATH || extension}`, '--extensions-dir', path.join(temp, 'extensions'), '--disable-extension', 'vscode.git', '--disable-workspace-trust', '--skip-welcome', '--skip-release-notes'];
   const window = await Window.open(executable, args, userData);
   let failed = false;
   try {
-    await run(window, { root, app, config });
+    await run(window, { root, app, config, slow: (on) => configure(on ? 200 : 0) });
   } catch (error) {
     failed = true;
     console.error(error);
+    for (const part of ['.monaco-dialog-box', '.quick-input-widget', '.notifications-toasts', '.statusbar']) {
+      console.error(`${part}: ${JSON.stringify(await window.text(part).catch(() => 'unknown'))}`);
+    }
     if (process.env.BLC_SCREENSHOT) await window.screenshot(process.env.BLC_SCREENSHOT).catch(() => undefined);
   }
   await window.close();
@@ -74,7 +79,7 @@ async function main(): Promise<void> {
   process.exit(failed ? 1 : 0);
 }
 
-async function run(window: Window, { root, app, config }: { root: string; app: string; config: string }): Promise<void> {
+async function run(window: Window, { root, app, config, slow }: { root: string; app: string; config: string; slow(on: boolean): void }): Promise<void> {
   const log = (message: string) => console.log(`  [ui] ✓ ${message}`);
   const read = (file: string) => fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
   const titles = () => (JSON.parse(read(config)).chapters as { steps: { title: string }[] }[]).flatMap((chapter) => chapter.steps.map((step) => step.title));
@@ -173,6 +178,14 @@ async function run(window: Window, { root, app, config }: { root: string; app: s
   assert.deepEqual(titles(), ['Create a helper', 'Print both']);
   await window.see('.notifications-toasts', 'had nothing left to do and were removed too: Change the value');
   await closeSteps();
+  await undo();
+  await editStep('1. Add a value', 'Remove the step');
+  await window.dialog('Step 3 changes');
+  await window.choose('Keep the Later Step');
+  await changed(original);
+  assert.ok(!titles().includes('Add a value'));
+  assert.match(read(config), /const second = 20;/);
+  await closeSteps();
   log('a step was removed after deciding about the code that a later step changes');
   await undo();
 
@@ -198,6 +211,14 @@ async function run(window: Window, { root, app, config }: { root: string; app: s
   await window.choose('Keep My Correction');
   await changed(original);
   assert.doesNotMatch(read(config), /second = 20/);
+  await undo();
+  await shown('second = 2;');
+  await rewrite('second = 2;', 'second = 7;');
+  await window.dialog('Step 3 changes');
+  await window.choose('Keep the Later Step');
+  await changed(original);
+  assert.match(read(config), /second = 7/);
+  assert.match(read(config), /second = 20/);
   log('a correction was saved after deciding about a later step');
   await undo();
   await shown('second = 2;');
@@ -260,7 +281,60 @@ async function run(window: Window, { root, app, config }: { root: string; app: s
   await until(() => (read(app).includes('second = 20;') ? true : undefined), 'the version of the script is typed');
   await steps(4);
   await window.command('Better Live Coding: Exit Presentation Mode');
-  log('an edit between two steps was kept until the script was chosen');
+
+  const at = (text: string) => until(() => (read(app) === text ? true : undefined), 'the file has the expected text');
+  const helped = 'export const help = () => 1;\n\nexport const more = () => 2;\n';
+  fs.writeFileSync(app, first);
+  fs.writeFileSync(helper, helped);
+  await window.command('Better Live Coding: Start Presentation Mode');
+  await steps(3);
+  const eight = first.replace('second = 2;', 'second = 8;');
+  fs.writeFileSync(app, eight);
+  await next();
+  await window.dialog('Your edits overlap');
+  await window.choose('Keep Mine');
+  await steps(4);
+  await at(eight);
+  await next();
+  await window.see('.statusbar', 'Complete');
+  await at(eight.replace('log(first)', 'log(first, second)'));
+  await window.command('Better Live Coding: Exit Presentation Mode');
+  log('an edit between two steps was kept, or replaced by the script, as chosen');
+
+  // Slow typing, so that the shortcuts reach a running step.
+  reset();
+  slow(true);
+  await pause(2000); // VS Code notices the changed setting.
+  await window.command('Better Live Coding: Start Presentation Mode');
+  await steps(1);
+  await window.click('.monaco-editor .view-line', 'console.log');
+  await window.press('Enter');
+  await window.see('.view-lines', 'const s');
+  await window.press('.', true, true);
+  await window.see('.statusbar', 'Playback speed 1.25×');
+  await window.press(',', true, true);
+  await window.see('.statusbar', 'Playback speed 1×');
+  await window.press('p', true, true);
+  await window.see('.statusbar', 'Paused');
+  await pause(500);
+  const paused = await window.text('.view-lines');
+  assert.doesNotMatch(paused, /second = 2;/, 'the step is still being typed');
+  await pause(1500);
+  assert.equal(await window.text('.view-lines'), paused, 'nothing is typed during the pause');
+  await window.press('p', true, true);
+  await window.press('s', true, true);
+  await steps(2);
+  await at(first);
+  await window.press('r', true, true);
+  await steps(1);
+  await window.see('.view-lines', 'const s');
+  await window.press('s', true, true);
+  await steps(2);
+  await at(first);
+  await window.press('q', true, true);
+  await until(async () => ((await window.text('.statusbar')).includes('Stage') ? undefined : true), 'presentation mode ends');
+  slow(false);
+  log('the shortcuts change the speed, pause, finish and restart a step and end the presentation');
 
   reset();
   await window.command('Better Live Coding: Start Practice Mode');
@@ -276,6 +350,40 @@ async function run(window: Window, { root, app, config }: { root: string; app: s
   await until(() => (read(app) === first ? true : undefined), 'the step is written');
   await window.command('Better Live Coding: Exit Presentation Mode');
   log('practice asks before it replaces the code of the learner');
+
+  reset();
+  await window.command('Better Live Coding: Start Practice Mode');
+  await window.seeInPanel('Write this step');
+  await window.clickInPanel('Hint: where?');
+  await window.clickInPanel('Hint: show the code');
+  await window.seeInPanel('const second = 2;');
+  await window.clickInPanel('Compare with the solution');
+  await window.see('.tab', 'yours ↔ solution');
+  await window.see('.editor.modified .view-lines', 'const second = 2;');
+  await closeEditors();
+  await window.command('Better Live Coding: Exit Presentation Mode');
+  await window.command('Better Live Coding: Start Practice Mode');
+  await window.click('.monaco-editor .view-line', 'const first');
+  await window.press('End');
+  await window.press('Enter');
+  await window.write('const wrong');
+  await window.see('.view-lines', 'const wrong');
+  await window.clickInPanel('Start this step again');
+  await window.dialog('Start this step again?');
+  await window.choose('Start Again');
+  await at(START);
+  await window.click('.monaco-editor .view-line', 'const first');
+  await window.press('End');
+  await window.press('Enter');
+  await window.write('const second = 2;');
+  await steps(2);
+  await window.press('s', true);
+  await at(first);
+  await window.clickInPanel('Write this step for me');
+  await steps(3);
+  await until(() => (read(helper) === helped ? true : undefined), 'the helper is written');
+  await window.press('q', true, true);
+  log('the links in the practice panel work, and a step written by hand counts');
 }
 
 void main();
