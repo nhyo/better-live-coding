@@ -5,6 +5,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.15.0] - 2026-12-27
+
 ### Added
 
 - *Edit Steps* can record new steps after any step, or before the first one. They are added to the presentation, and the steps
@@ -170,6 +172,7 @@ All notable changes to this project are documented here. The format follows
 - Example: Basic TypeScript.
 - Unit, headless replay and VS Code integration tests; CI on Windows and Linux; tag-based VSIX releases.
 
+[1.15.0]: https://github.com/nhyo/better-live-coding/releases/tag/v1.15.0
 [1.14.0]: https://github.com/nhyo/better-live-coding/releases/tag/v1.14.0
 [1.13.0]: https://github.com/nhyo/better-live-coding/releases/tag/v1.13.0
 [1.12.0]: https://github.com/nhyo/better-live-coding/releases/tag/v1.12.0
