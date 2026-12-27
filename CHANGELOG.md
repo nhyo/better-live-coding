@@ -5,6 +5,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- *Create Presentation from Git Commits*: check commits in a list and each becomes a step, without recording. Commits in
+  between join the next checked one. Also available as a button in the Recording panel.
+
 ## [1.3.0] - 2026-12-26
 
 ### Added

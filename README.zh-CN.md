@@ -13,6 +13,7 @@ Checkpoint 让你随时跳过、重来和恢复。
 
 ## 功能
 
+- **从 Git 提交生成**：勾选几个提交，每个提交变成一步，不用录制。
 - **语义步骤**：一次 Enter = 一个有意义的开发单元（一组状态、一个 UI 区块、一个函数、一个 endpoint），即使跨多个文件。
   状态栏显示 `Stage 2 · Step 3/6`。
 - **十种操作**：`insertBefore`、`insertAfter`、`replace`、`delete`、`createFile`、`deleteFile`、`moveCursor`、
@@ -65,6 +66,23 @@ code --install-extension better-live-coding-1.3.0.vsix
 录制会保存并读取所选文件夹中的文本文件，并在 `.better-live-coding/recording.json` 中保留一份副本，直到完成或放弃录制。
 环境文件、凭据、`node_modules` 和版本控制目录永远不会被录制；构建产物和锁文件由 `betterLiveCoding.recordingExclude` 排除。
 二进制文件、非 UTF-8 文件和超过 512 KB 的文件会被跳过，并列在输出面板中。
+
+## 从 Git 提交生成演示
+
+代码已经在 Git 里，就不用再写一遍：
+
+1. 打开项目，运行 **Better Live Coding: Create Presentation from Git Commits**（从 Git 提交生成演示），或点击 Recording 面板里的按钮。
+2. 勾选要演示的提交并输入标题。每个勾选的提交变成一步，步骤名取自提交信息的第一行；中间没勾选的提交会并入下一个勾选的步骤。
+3. 选择 *Play from the Beginning*（从头播放）。
+
+列表显示当前分支最近 200 个提交，合并进来的分支只显示合并提交。仓库的第一个提交只能作为起点。提交越小越适合演示：一次新增几百行的提交会逐行输入。
+如果工作区是仓库的子文件夹，只使用该子文件夹里的文件。
+
+播放时会把相关文件改写成旧版本，所以**请先提交或暂存（stash）你的工作**；生成演示时如果这些文件有未提交的修改，会先提醒你。
+如果没有勾选最新的提交，演示结束后文件会停在最后勾选的那个提交；在“源代码管理”视图中放弃更改，就能回到当前代码。
+
+不导入的文件与录制相同：环境文件、凭据、构建产物、锁文件、二进制文件和超过 512 KB 的文件，另外还有链接、子模块和 Git LFS 文件。
+提交历史通过 VS Code 自带的 Git 扩展读取，不会改动你的分支、提交和暂存区。
 
 ## 手动编写：3 分钟快速开始
 
@@ -178,6 +196,7 @@ Human Mode 默认开启，且完全确定（基于 seed、步骤、操作和字�
 | --- | --- | --- |
 | Better Live Coding: Initialize Presentation | 初始化演示 | |
 | Better Live Coding: Start Recording | 开始录制 | |
+| Better Live Coding: Create Presentation from Git Commits | 从 Git 提交生成演示 | |
 | Better Live Coding: Record Step | 记录这一步 | `Ctrl+Alt+N` / `Cmd+Alt+N`（录制中） |
 | Better Live Coding: Undo Last Recorded Step | 撤销上一次记录 | |
 | Better Live Coding: Finish Recording | 完成录制 | |
@@ -291,7 +310,7 @@ src/
 ## 隐私
 
 Better Live Coding 完全离线工作：无遥测、不发起网络请求、不上传或分享源代码、不执行 shell 命令、从不读取 `.env*` 或凭据、
-从不写入演示未声明的文件（仅在你录制或比较目录时读取）、不在日志中输出环境变量，并拒绝逃逸工作区的路径。详见 [SECURITY.md](SECURITY.md)。
+从不写入演示未声明的文件（仅在你录制、比较目录或导入提交时读取）、不在日志中输出环境变量，并拒绝逃逸工作区的路径。详见 [SECURITY.md](SECURITY.md)。
 
 ## 已知限制
 

@@ -8,10 +8,10 @@
 | Telemetry | **None.** Nothing is collected or sent anywhere. |
 | Source code upload / third-party services | **Never.** |
 | Shell commands | **Never.** Presentation files cannot declare commands; the extension does not spawn processes. |
-| Reading files | Only `.better-live-coding/*`, the declared presentation files inside the working directory, and the optional `initialDirectory` / `finalDirectory`. *Start Recording* and *Generate Candidate Operations* also read the text files of the folders you choose. |
+| Reading files | Only `.better-live-coding/*`, the declared presentation files inside the working directory, and the optional `initialDirectory` / `finalDirectory`. *Start Recording* and *Generate Candidate Operations* also read the text files of the folders you choose. *Create Presentation from Git Commits* reads the text files changed by the commits you check. |
 | Writing files | Only declared presentation files inside the working directory, plus `.better-live-coding/checkpoints/*` `candidates.json`, `recording.json` and `presentation.json` when you run those commands. Recording also saves unsaved editors in the recorded folder. |
 | `.env`, `.env.*`, keys, `.npmrc`, `.netrc`, credential/cookie/token files | Never read, written, copied or packaged; configurations that reference them are rejected. |
-| `node_modules`, `.git` and other VCS / build-cache folders | Never read or written. |
+| `node_modules`, `.git` and other VCS / build-cache folders | Never read or written. *Create Presentation from Git Commits* asks VS Code's built-in Git extension for commits and file versions; that extension runs Git, and only reading calls are used. |
 | Paths outside the workspace | Rejected: absolute paths, drive letters, UNC paths, `..` segments and symlinks resolving outside the base directory. |
 | Logs | The output channel contains step ids, file names and error messages only — never file contents of undeclared files or environment variables. |
 | Checkpoint files | Contain relative paths and the content of declared files only; never absolute paths, tokens, cookies or environment files. |

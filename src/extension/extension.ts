@@ -1,21 +1,24 @@
 import * as vscode from 'vscode';
 import { Controller } from './controller';
+import { GitImporter } from './gitImporter';
 import { PreviewViewProvider } from './previewView';
 import { Recorder } from './recorder';
 import { RecordingView } from './recordingView';
 import { setTranslator } from '../utilities/l10n';
 
-export function activate(context: vscode.ExtensionContext): { controller: Controller; recorder: Recorder; recordingView: RecordingView } {
+export function activate(context: vscode.ExtensionContext): { controller: Controller; recorder: Recorder; recordingView: RecordingView; gitImporter: GitImporter } {
   setTranslator((message, ...values) => vscode.l10n.t(message, ...values));
   const preview = new PreviewViewProvider();
   const controller = new Controller(context, preview);
   const recorder = new Recorder(controller);
   const recordingView = new RecordingView(recorder);
+  const gitImporter = new GitImporter(controller, recorder);
   controller.recorder = recorder;
   context.subscriptions.push(controller, recorder, recordingView, vscode.window.registerWebviewViewProvider(PreviewViewProvider.viewId, preview));
 
   const commands: Record<string, (argument?: unknown) => Promise<unknown>> = {
     'betterLiveCoding.initialize': () => controller.initialize(),
+    'betterLiveCoding.importCommits': () => gitImporter.run(),
     'betterLiveCoding.startRecording': () => recorder.start(),
     'betterLiveCoding.recordStep': () => recorder.record(),
     'betterLiveCoding.undoRecordedStep': () => recorder.undo(),
@@ -48,7 +51,7 @@ export function activate(context: vscode.ExtensionContext): { controller: Contro
     );
   }
   void recorder.resume();
-  return { controller, recorder, recordingView };
+  return { controller, recorder, recordingView, gitImporter };
 }
 
 export function deactivate(): void {
