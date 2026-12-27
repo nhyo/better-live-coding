@@ -5,6 +5,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-27
+
 ### Added
 
 - *Practice mode*: learners write the steps of a presentation themselves. Every step is checked while they type, with hints
@@ -91,6 +93,7 @@ All notable changes to this project are documented here. The format follows
 - Example: Basic TypeScript.
 - Unit, headless replay and VS Code integration tests; CI on Windows and Linux; tag-based VSIX releases.
 
+[1.5.0]: https://github.com/nhyo/better-live-coding/releases/tag/v1.5.0
 [1.4.0]: https://github.com/nhyo/better-live-coding/releases/tag/v1.4.0
 [1.3.0]: https://github.com/nhyo/better-live-coding/releases/tag/v1.3.0
 [1.2.0]: https://github.com/nhyo/better-live-coding/releases/tag/v1.2.0
