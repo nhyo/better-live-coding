@@ -16,9 +16,9 @@ import { generateCheckpointFiles } from '../checkpoints/generate';
 import { CONFIG_DIRECTORY, CONFIG_FILE, validatePresentationObject } from '../config/load';
 import { Operation, Presentation } from '../config/types';
 import { FileSet } from '../engine/operations';
-import { isInside, normalizeRelativePath } from '../utilities/paths';
+import { isInside, isSensitivePath, normalizeRelativePath } from '../utilities/paths';
 import { Eol, decodeText, detectEol, normalizeEol } from '../utilities/text';
-import { candidateOperationsForFile } from './candidates';
+import { candidateOperationsForFile, diffLines } from './candidates';
 import { CHECKPOINT_DIRECTORY, INITIAL_SNAPSHOT, MANIFEST } from './project';
 
 export const RECORDING_FILE = `${CONFIG_DIRECTORY}/recording.json`;
@@ -83,6 +83,22 @@ export interface Capture {
 
 export class RecordingError extends Error {}
 
+/** Reads one file; undefined when it cannot be recorded (binary, not UTF-8, too large or unreadable). */
+export async function captureFile(base: string, name: string): Promise<RecordedFile | undefined> {
+  try {
+    const absolute = await resolveInside(base, name);
+    if ((await fs.stat(absolute)).size > MAX_FILE_BYTES) return undefined;
+    const text = decodeText(await fs.readFile(absolute));
+    return text === undefined ? undefined : recordedFile(text);
+  } catch {
+    return undefined;
+  }
+}
+
+export function recordedFile(text: string): RecordedFile {
+  return { eol: detectEol(text), text: normalizeEol(text) };
+}
+
 /** Reads the text files of the working directory (never environment, credential, dependency or VCS files). */
 export async function captureFiles(base: string, options: { exclude?: string[]; ignore?: (absolute: string) => boolean } = {}): Promise<Capture> {
   const exclude = new Set((options.exclude ?? DEFAULT_RECORDING_EXCLUDE).map((name) => name.toLowerCase()));
@@ -99,19 +115,10 @@ export async function captureFiles(base: string, options: { exclude?: string[]; 
   const skipped: string[] = [];
   let total = 0;
   for (const name of names) {
-    let text: string | undefined;
-    try {
-      const absolute = await resolveInside(base, name);
-      const { size } = await fs.stat(absolute);
-      if (size <= MAX_FILE_BYTES) {
-        text = decodeText(await fs.readFile(absolute));
-        total += size;
-      }
-    } catch {
-      text = undefined;
-    }
-    if (text === undefined) skipped.push(name);
-    else files[name] = { eol: detectEol(text), text: normalizeEol(text) };
+    const file = await captureFile(base, name);
+    if (file === undefined) skipped.push(name);
+    else files[name] = file;
+    total += file?.text.length ?? 0;
     if (total > MAX_TOTAL_BYTES) {
       throw new RecordingError('The folder contains too much text to record. Record a subfolder, or extend "betterLiveCoding.recordingExclude".');
     }
@@ -126,6 +133,42 @@ export function captureRecording(root: string, recording: Pick<Recording, 'worki
   return captureFiles(path.resolve(root, recording.workingDirectory), {
     exclude: recording.exclude,
     ignore: (absolute) => isInside(own, absolute) || path.resolve(absolute) === config
+  });
+}
+
+/** Whether a path below the working directory belongs to the recording (same rules as `captureRecording`). */
+export function isRecordable(root: string, recording: Pick<Recording, 'workingDirectory' | 'exclude'>, relative: string, configFile = CONFIG_FILE): boolean {
+  if (relative === '' || isSensitivePath(relative)) return false;
+  const exclude = new Set(recording.exclude.map((name) => name.toLowerCase()));
+  if (relative.split('/').some((segment) => exclude.has(segment.toLowerCase()))) return false;
+  const absolute = path.resolve(root, recording.workingDirectory, relative);
+  return !isInside(path.resolve(root, CONFIG_DIRECTORY), absolute) && absolute !== path.resolve(root, configFile);
+}
+
+export interface ChangeSummary {
+  file: string;
+  kind: 'created' | 'edited' | 'deleted';
+  /** Lines. */
+  added: number;
+  removed: number;
+}
+
+/** What a set of changes does, for display. */
+export function summarizeChanges(before: RecordedFiles, changes: RecordedStep['changes']): ChangeSummary[] {
+  const count = (text: string) => (text === '' ? 0 : text.replace(/\n$/, '').split('\n').length);
+  return Object.entries(changes).map(([file, content]) => {
+    const old = before[file];
+    if (!old) return { file, kind: 'created', added: count(content?.text ?? ''), removed: 0 };
+    if (content === null) return { file, kind: 'deleted', added: 0, removed: count(old.text) };
+    // Without the final newline, so that it does not count as an extra empty line.
+    const strip = (text: string) => text.replace(/\n$/, '');
+    const hunks = diffLines(strip(old.text), strip(content.text));
+    return {
+      file,
+      kind: 'edited',
+      added: hunks.reduce((total, hunk) => total + hunk.newLines.length, 0),
+      removed: hunks.reduce((total, hunk) => total + hunk.oldEnd - hunk.oldStart, 0)
+    };
   });
 }
 
@@ -275,6 +318,13 @@ export async function startRecording(
 export async function recordStep(root: string, recording: Recording, title: string, changes: RecordedStep['changes']): Promise<Recording> {
   if (Object.keys(changes).length === 0) throw new RecordingError('Nothing changed since the last recorded step.');
   const next = { ...recording, steps: [...recording.steps, { title, changes }] };
+  await saveRecording(root, next);
+  return next;
+}
+
+export async function renameStep(root: string, recording: Recording, index: number, title: string): Promise<Recording> {
+  if (!recording.steps[index]) throw new RecordingError(`Step ${index + 1} does not exist.`);
+  const next = { ...recording, steps: recording.steps.map((step, position) => (position === index ? { ...step, title } : step)) };
   await saveRecording(root, next);
   return next;
 }

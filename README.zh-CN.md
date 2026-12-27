@@ -47,6 +47,14 @@ code --install-extension better-live-coding-1.1.0.vsix
    **Undo Last Recorded Step** 只撤销最后一次标记，不会改动你的文件。
 4. 重复以上步骤，最后运行 **Finish Recording**，选择 *Play from the Beginning* 即可播放。
 
+写代码时，Better Live Coding 侧边栏中的 **Recording** 面板会显示当前的录制情况：
+
+- **Now: step N**：上次标记之后改动了哪些文件、各增删多少行，随输入实时更新。
+- **已录制的步骤**：每一步包含的内容；点铅笔图标可以改标题。
+- **Not recorded**：无法录制的文件，例如图片。
+
+点击文件可以对比这一步前后的差异。列表里有 *Record this step…*（记录这一步）和 *Finish recording…*（完成录制），撤销和放弃在面板顶部的工具栏。
+
 每一步播放的是修改的*最终结果*，不包含打错和返工的过程。同一步内先新建文件，再从上到下编辑，最后删除文件；想换讲解顺序可以修改
 `presentation.json`。已有的演示会改名备份，不会被覆盖。重新加载窗口后可以继续录制。
 
