@@ -101,6 +101,12 @@
         "category": "Better Live Coding"
       },
       {
+        "command": "betterLiveCoding.editSteps",
+        "title": "%command.editSteps%",
+        "category": "Better Live Coding",
+        "icon": "$(edit)"
+      },
+      {
         "command": "betterLiveCoding.startPractice",
         "title": "%command.startPractice%",
         "category": "Better Live Coding",
@@ -445,6 +451,10 @@
         {
           "command": "betterLiveCoding.practiceSolution",
           "when": "betterLiveCoding.practiceMode"
+        },
+        {
+          "command": "betterLiveCoding.editSteps",
+          "when": "!betterLiveCoding.presentationMode && !betterLiveCoding.practiceMode"
         }
       ],
       "view/title": [

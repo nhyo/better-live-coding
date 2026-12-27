@@ -100,6 +100,17 @@ The same files are left out as in a recording: environment files, credentials, b
 files over 512 KB, plus links, submodules and Git LFS files. The history is read through VS Code's built-in Git extension;
 your branches, commits and staged changes are not changed.
 
+## Edit the steps
+
+Recorded and imported steps only have a title. Run **Better Live Coding: Edit Steps** (also in the Recording panel) to:
+
+- change the title of a step, or describe its objective, which is shown in the Steps panel and to learners in practice mode;
+- join a step with the next one, for example after importing very small commits;
+- start a new chapter at a step, rename a chapter or join it with the previous one.
+
+These changes never alter the presented code. They do count as a new version of the presentation: progress saved in the
+middle of a presentation or practice session starts over.
+
 ## Quick start by hand (3 minutes)
 
 1. Open your project folder in VS Code.
@@ -245,6 +256,7 @@ Disable with `betterLiveCoding.editorEffects: false` or `"effects": { "auto": fa
 | Better Live Coding: Preview Steps | |
 | Better Live Coding: Generate Checkpoints | |
 | Better Live Coding: Generate Candidate Operations from Two Directories | |
+| Better Live Coding: Edit Steps | |
 | Better Live Coding: Start Practice Mode | |
 | Better Live Coding: Practice: Show a Hint | `Ctrl+Alt+H` / `Cmd+Alt+H` (while practicing) |
 | Better Live Coding: Practice: Compare with the Solution | |

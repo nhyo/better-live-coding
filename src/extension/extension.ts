@@ -4,15 +4,17 @@ import { GitImporter } from './gitImporter';
 import { PreviewViewProvider } from './previewView';
 import { Recorder } from './recorder';
 import { RecordingView } from './recordingView';
+import { StepEditor } from './stepEditor';
 import { setTranslator } from '../utilities/l10n';
 
-export function activate(context: vscode.ExtensionContext): { controller: Controller; recorder: Recorder; recordingView: RecordingView; gitImporter: GitImporter } {
+export function activate(context: vscode.ExtensionContext): { controller: Controller; recorder: Recorder; recordingView: RecordingView; gitImporter: GitImporter; stepEditor: StepEditor } {
   setTranslator((message, ...values) => vscode.l10n.t(message, ...values));
   const preview = new PreviewViewProvider();
   const controller = new Controller(context, preview);
   const recorder = new Recorder(controller);
   const recordingView = new RecordingView(recorder);
   const gitImporter = new GitImporter(controller, recorder);
+  const stepEditor = new StepEditor(controller);
   controller.recorder = recorder;
   context.subscriptions.push(controller, recorder, recordingView, vscode.window.registerWebviewViewProvider(PreviewViewProvider.viewId, preview));
 
@@ -27,6 +29,7 @@ export function activate(context: vscode.ExtensionContext): { controller: Contro
     'betterLiveCoding.renameRecordedStep': (node) => recordingView.rename(node),
     'betterLiveCoding.showRecordedChange': (node) => recordingView.showChange(node),
     'betterLiveCoding.start': () => controller.start(),
+    'betterLiveCoding.editSteps': () => stepEditor.run(),
     'betterLiveCoding.startPractice': () => controller.startPractice(),
     'betterLiveCoding.practiceHint': () => controller.practiceHint(),
     'betterLiveCoding.practiceCompare': () => controller.practiceCompare(),
@@ -55,7 +58,7 @@ export function activate(context: vscode.ExtensionContext): { controller: Contro
     );
   }
   void recorder.resume();
-  return { controller, recorder, recordingView, gitImporter };
+  return { controller, recorder, recordingView, gitImporter, stepEditor };
 }
 
 export function deactivate(): void {

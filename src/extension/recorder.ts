@@ -225,8 +225,9 @@ export class Recorder implements vscode.Disposable {
     if (result.backups.length > 0) this.controller.output.appendLine(`  Previous files kept as ${result.backups.join(', ')}.`);
     const message = t('Created a presentation with {0} step(s).{1}', steps, (result.backups.length > 0 ? t(' The previous one was kept as {0}.', result.backups[0]) : '') + note);
     // Not awaited: the command is done, the buttons are optional follow-ups.
-    void vscode.window.showInformationMessage(message, t('Play from the Beginning'), t('Open presentation.json')).then(async (choice) => {
+    void vscode.window.showInformationMessage(message, t('Play from the Beginning'), t('Edit Steps'), t('Open presentation.json')).then(async (choice) => {
       if (choice === t('Play from the Beginning')) await vscode.commands.executeCommand('betterLiveCoding.restartAll');
+      if (choice === t('Edit Steps')) await vscode.commands.executeCommand('betterLiveCoding.editSteps');
       if (choice === t('Open presentation.json')) await vscode.commands.executeCommand('vscode.open', vscode.Uri.file(path.join(root, configFile)));
     });
   }
