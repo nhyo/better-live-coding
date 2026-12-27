@@ -3,6 +3,18 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Recording mode: *Start Recording*, *Record Step*, *Undo Last Recorded Step*, *Finish Recording* and *Discard Recording*
+  create a playable presentation from code you write normally.
+- Setting `betterLiveCoding.recordingExclude`.
+
+### Changed
+
+- Candidate operations insert code between repeated lines without retyping the existing lines.
+
 ## [1.0.1] - 2026-12-26
 
 ### Fixed

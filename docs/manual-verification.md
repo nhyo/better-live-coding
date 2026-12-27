@@ -1,7 +1,7 @@
 # Manual verification checklist
 
 Automated coverage: unit tests (engine, checkpoints, configuration, pacing, session behaviour), headless full replays
-of both examples, and an integration suite that drives both examples through the real extension commands inside a VS
+of the example, and integration suites that drive the example and a recording through the real extension commands inside a VS
 Code extension host. The following behaviours involve real keyboard focus or visual judgement and should be checked by
 a person before presenting:
 
@@ -16,4 +16,6 @@ a person before presenting:
 - [ ] The *Better Live Coding* sidebar preview stays out of the editor area and updates after each step.
 - [ ] *Reload Window* in the middle of a step, then *Start Presentation Mode*: the restore dialog lists only declared
       files.
+- [ ] Recording: the title prompts, *Finish Recording* › *Play from the Beginning* and the discard confirmation work;
+      after *Reload Window* the status bar shows the recording again.
 - [ ] `Ctrl+Alt+P/S/R/Q` do not collide with your other keybindings.

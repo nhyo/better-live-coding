@@ -10,6 +10,11 @@ test('all required commands are contributed with their exact titles', () => {
   const titles = manifest.contributes.commands.map((command: { category: string; title: string }) => `${command.category}: ${command.title}`);
   for (const title of [
     'Initialize Presentation',
+    'Start Recording',
+    'Record Step',
+    'Undo Last Recorded Step',
+    'Finish Recording',
+    'Discard Recording',
     'Start Presentation Mode',
     'Run Next Step',
     'Pause or Resume',

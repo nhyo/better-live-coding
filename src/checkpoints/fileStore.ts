@@ -70,9 +70,10 @@ export async function exists(target: string): Promise<boolean> {
 
 /**
  * Lists files below a directory as relative forward-slash paths, skipping
- * sensitive paths (env files, credentials, dependency and VCS folders).
+ * sensitive paths (env files, credentials, dependency and VCS folders) and
+ * whatever `skip` rejects.
  */
-export async function listFiles(base: string, relative = ''): Promise<string[]> {
+export async function listFiles(base: string, relative = '', skip?: (relative: string) => boolean): Promise<string[]> {
   const result: string[] = [];
   const folder = path.join(base, relative);
   let entries: import('node:fs').Dirent[];
@@ -84,8 +85,8 @@ export async function listFiles(base: string, relative = ''): Promise<string[]> 
   for (const entry of entries) {
     const child = relative ? `${relative}/${entry.name}` : entry.name;
     if (isSensitivePath(child)) continue;
-    if (entry.isSymbolicLink()) continue;
-    if (entry.isDirectory()) result.push(...(await listFiles(base, child)));
+    if (entry.isSymbolicLink() || skip?.(child)) continue;
+    if (entry.isDirectory()) result.push(...(await listFiles(base, child, skip)));
     else if (entry.isFile()) result.push(child);
   }
   return result.sort();

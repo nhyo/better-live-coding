@@ -11,7 +11,7 @@
 import { Operation } from '../config/types';
 import { classifyText } from '../engine/pacing';
 import { FileSet, applyOperation } from '../engine/operations';
-import { countOccurrences, normalizeEol } from '../utilities/text';
+import { countOccurrences, normalizeEol, offsetToPosition } from '../utilities/text';
 
 export type CandidateCategory = 'import' | 'endpoint' | 'function' | 'markup-state-style' | 'removal' | 'file';
 
@@ -92,8 +92,12 @@ export function diffLines(oldText: string, newText: string): Hunk[] {
   return hunks;
 }
 
-/** Proposes anchored operations for one file. Applied in order they reproduce `newText`. */
-export function candidateOperationsForFile(file: string, oldText: string, newText: string): CandidateOperation[] {
+/**
+ * Proposes anchored operations for one file. Applied in order they reproduce `newText`.
+ * With `exactRanges`, ambiguous text is addressed by line/column instead of retyping its
+ * neighbours; use it only when the operations are not going to be reordered.
+ */
+export function candidateOperationsForFile(file: string, oldText: string, newText: string, options: { exactRanges?: boolean } = {}): CandidateOperation[] {
   const result: CandidateOperation[] = [];
   let working = normalizeEol(oldText);
   const target = normalizeEol(newText);
@@ -121,13 +125,26 @@ export function candidateOperationsForFile(file: string, oldText: string, newTex
       replacement = `\n${hunk.newLines.join('\n')}`;
     }
     const removed = working.slice(coreStart, coreEnd);
-    const region = uniqueRegion(working, coreStart, coreEnd);
-    const anchor = working.slice(region.from, region.to);
-    const prefix = working.slice(region.from, coreStart);
-    const suffix = working.slice(coreEnd, region.to);
+    const region = uniqueRegion(working, coreStart, coreEnd, options.exactRanges ? EXACT_CONTEXT_LINES : Infinity);
+    const anchor = region ? working.slice(region.from, region.to) : undefined;
     let operation: Operation;
-    if (anchor === '') {
+    // With exact ranges a replacement never includes unchanged neighbours, not even a few lines.
+    const needsContext = !region || (coreStart !== coreEnd && (region.from !== coreStart || region.to !== coreEnd));
+    if (working === '') {
       operation = { type: 'insertBefore', file, anchor: { line: 1, column: 1 }, text: replacement.replace(/^\n/, ''), label: `add ${describe(replacement)}` };
+    } else if (options.exactRanges && (needsContext || (region.from !== coreStart && region.to !== coreEnd))) {
+      const from = offsetToPosition(working, coreStart);
+      const to = offsetToPosition(working, coreEnd);
+      const start = { line: from.line + 1, column: from.character + 1 };
+      const range = { ...start, endLine: to.line + 1, endColumn: to.character + 1 };
+      operation =
+        coreStart === coreEnd
+          ? { type: 'insertBefore', file, anchor: start, text: replacement }
+          : replacement === ''
+            ? { type: 'delete', file, anchor: range }
+            : { type: 'replace', file, anchor: range, text: replacement };
+    } else if (!region || anchor === undefined) {
+      throw new Error(`No unique anchor in ${file}.`);
     } else if (region.from === coreStart && region.to === coreEnd) {
       operation =
         replacement === ''
@@ -142,7 +159,7 @@ export function candidateOperationsForFile(file: string, oldText: string, newTex
         type: 'replace',
         file,
         anchor: { text: anchor },
-        text: prefix + replacement + suffix,
+        text: working.slice(region.from, coreStart) + replacement + working.slice(coreEnd, region.to),
         label: `${replacement === '' ? 'remove' : removed === '' ? 'add' : 'rewrite'} ${describe(replacement || removed)}`
       };
     }
@@ -163,11 +180,15 @@ export function candidateOperationsForFile(file: string, oldText: string, newTex
   return result;
 }
 
+/** Longer text anchors are harder to read than a line number. */
+const EXACT_CONTEXT_LINES = 6;
+
 /**
  * Grows [start, end) by whole neighbouring lines until the text is non-empty
- * and occurs exactly once in the document.
+ * and occurs exactly once in the document. Undefined when `maxLines` neighbours
+ * on a side are not enough.
  */
-function uniqueRegion(text: string, start: number, end: number): { from: number; to: number } {
+function uniqueRegion(text: string, start: number, end: number, maxLines: number): { from: number; to: number } | undefined {
   let from = start;
   let to = end;
   const unique = () => to > from && countOccurrences(text, text.slice(from, to)).length === 1;
@@ -190,8 +211,20 @@ function uniqueRegion(text: string, start: number, end: number): { from: number;
     }
     from = start;
     to = end;
+    // Then grow in one direction only, so existing lines are never retyped around an insertion.
+    for (let line = 0; from > 0 && line < maxLines; line += 1) {
+      from = previousLineStart(from);
+      if (unique()) return { from, to };
+    }
+    from = start;
+    for (let line = 0; to < text.length && line < maxLines; line += 1) {
+      to = nextLineEnd(to);
+      if (unique()) return { from, to };
+    }
+    to = end;
   }
-  while (!unique()) {
+  for (let line = 0; !unique(); line += 1) {
+    if (line >= maxLines) return undefined;
     if (from === 0 && to === text.length) break;
     from = previousLineStart(from);
     to = nextLineEnd(to);
