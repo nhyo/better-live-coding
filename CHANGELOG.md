@@ -5,6 +5,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- *Edit Steps* can move a step up or down within its chapter. The finished code stays the same.
+- *Edit Steps* can remove a step together with its code. Later steps are adapted.
+
 ## [1.13.0] - 2026-12-27
 
 ### Added

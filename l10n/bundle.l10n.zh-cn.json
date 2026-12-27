@@ -454,5 +454,19 @@
   "Starting file · {0} (edit and save)": "起始文件 · {0}（修改后保存）",
   "$(code) Correct the starting files": "$(code) 修正起始文件",
   "Starting file corrected. The steps were adapted.": "起始文件已修正，各步骤已跟随调整。",
-  "The starting file was corrected, but some steps still write a name you removed: {0}. Correct those steps too if needed.": "起始文件已修正，但有些步骤仍在使用你去掉的名称：{0}。如有需要，请一并修正。"
+  "The starting file was corrected, but some steps still write a name you removed: {0}. Correct those steps too if needed.": "起始文件已修正，但有些步骤仍在使用你去掉的名称：{0}。如有需要，请一并修正。",
+  "\"{0}\" builds on \"{1}\", so they cannot change places.": "“{0}”依赖“{1}”的代码，不能调换顺序。",
+  "A presentation needs at least one step.": "演示至少需要一个步骤。",
+  "Step {0} cannot be adapted to the removal in {1}.": "删除后，步骤 {0} 无法适配 {1}。",
+  "Step {0} removed. Later steps were adapted.": "步骤 {0} 已删除，后面的步骤已跟随调整。",
+  "These steps had nothing left to do and were removed too: {0}.": "以下步骤已没有内容，也一并删除：{0}。",
+  "Later steps still use names that the removed step declared: {0}.": "后面的步骤仍在使用被删除步骤声明的名称：{0}。",
+  "Step {0} changes code that the removed step wrote. Which version should it end with?": "步骤 {0} 改了被删除步骤写的代码。该步骤完成后应保留哪个版本？",
+  "Step {0}, {1}\nWithout the removed step:\n{2}\n\nThis step so far:\n{3}": "步骤 {0}，{1}\n去掉被删除的步骤后：\n{2}\n\n该步骤原来的版本：\n{3}",
+  "Leave the Code Out": "不保留这段代码",
+  "$(arrow-up) Move up": "$(arrow-up) 上移",
+  "$(arrow-down) Move down": "$(arrow-down) 下移",
+  "before \"{0}\"": "移到“{0}”之前",
+  "after \"{0}\"": "移到“{0}”之后",
+  "$(trash) Remove the step": "$(trash) 删除这一步"
 }

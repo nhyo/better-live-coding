@@ -14,6 +14,7 @@ import {
   correctableStart,
   editPresentationFile,
   locateStep,
+  removeStepFromFile,
   sameBeginning,
   startLocation,
   undoPresentationEdit
@@ -74,13 +75,21 @@ export class StepEditor {
       current = step;
       const files = project?.checkpoints ? correctableFiles(project.checkpoints, step) : [];
       const edit = await promptEdit(presentation, step, files.length > 0, project?.checkpoints?.states[step]);
+      if (edit === 'remove') {
+        await this.remove(root, step);
+        continue;
+      }
       if (edit === 'code') {
         const file = await pickFile(files);
         if (!file) continue;
         await this.openCode(root, step, file);
         return;
       }
-      if (edit) await this.apply(root, edit);
+      if (!edit) continue;
+      await this.apply(root, edit);
+      // The list opens at the step that was moved.
+      if (edit.kind === 'moveUp') current -= 1;
+      if (edit.kind === 'moveDown') current += 1;
     }
   }
 
@@ -91,6 +100,32 @@ export class StepEditor {
     this.changes.set(root, [...(this.changes.get(root) ?? []), change]);
     await this.controller.reloadPreview(root);
     await this.code.refresh();
+  }
+
+  /** Removes a step. If later steps change its code, `resolution` says whether they keep it; without one the user is asked. */
+  async remove(root: string, step: number, resolution?: Resolution): Promise<void> {
+    this.requireEditable(root);
+    const configFile = this.controller.configFile();
+    let result = await removeStepFromFile(root, step, { configFile, resolution });
+    if (result.status === 'conflict') {
+      const choice = await askAfterRemoval(result.conflicts);
+      if (!choice) return;
+      this.requireEditable(root);
+      result = await removeStepFromFile(root, step, { configFile, resolution: choice });
+      if (result.status === 'conflict') return;
+    }
+    const { change, emptied, missing } = result;
+    this.changes.set(root, [...(this.changes.get(root) ?? []), change]);
+    await this.controller.reloadPreview(root);
+    await this.code.refresh();
+    vscode.window.setStatusBarMessage(t('Step {0} removed. Later steps were adapted.', step + 1), 5000);
+    const notes = [
+      ...(emptied.length > 0 ? [t('These steps had nothing left to do and were removed too: {0}.', emptied.join(', '))] : []),
+      ...(missing.length > 0
+        ? [t('Later steps still use names that the removed step declared: {0}.', missing.slice(0, 5).map((item) => t('"{0}" in step {1}', item.name, item.steps.map((index) => index + 1).join(', '))).join('; '))]
+        : [])
+    ];
+    if (notes.length > 0) void vscode.window.showWarningMessage(notes.join(' '));
   }
 
   /** `START` opens a starting file. */
@@ -251,28 +286,51 @@ async function askForResolution(conflicts: Revision['conflicts']): Promise<Resol
   return choice === t('Keep My Correction') ? 'mine' : choice === t('Keep the Later Step') ? 'script' : undefined;
 }
 
-async function promptEdit(presentation: Presentation, index: number, correctable: boolean, start?: FileSet): Promise<StepEdit | 'code' | undefined> {
+async function askAfterRemoval(conflicts: Revision['conflicts']): Promise<Resolution | undefined> {
+  const steps = [...new Set(conflicts.map((item) => item.step + 1))].join(', ');
+  const choice = await vscode.window.showWarningMessage(
+    t('Step {0} changes code that the removed step wrote. Which version should it end with?', steps),
+    {
+      modal: true,
+      detail: conflicts
+        .slice(0, 3)
+        .map((item) => t('Step {0}, {1}\nWithout the removed step:\n{2}\n\nThis step so far:\n{3}', item.step + 1, item.file, excerpt(item.mine), excerpt(item.script)))
+        .join('\n\n')
+    },
+    t('Leave the Code Out'),
+    t('Keep the Later Step')
+  );
+  return choice === t('Leave the Code Out') ? 'mine' : choice === t('Keep the Later Step') ? 'script' : undefined;
+}
+
+async function promptEdit(presentation: Presentation, index: number, correctable: boolean, start?: FileSet): Promise<StepEdit | 'code' | 'remove' | undefined> {
   const at = locateStep(presentation, index);
   const chapter = presentation.chapters[at.chapter];
   const step = chapter.steps[at.step];
-  const labels: Record<StepEdit['kind'] | 'code', [string, string | undefined]> = {
+  const labels: Record<StepEdit['kind'] | 'code' | 'remove', [string, string | undefined]> = {
     code: [t('$(code) Correct the code'), t('later steps are adapted')],
     title: [t('$(edit) Change the title'), step.title],
     objective: [t('$(note) Describe the objective'), step.objective],
     merge: [t('$(fold-down) Join with the next step'), chapter.steps[at.step + 1]?.title],
     split: [t('$(split-horizontal) Split the step'), start && t('{0} parts', stepParts(step, start).length)],
+    moveUp: [t('$(arrow-up) Move up'), at.step > 0 ? t('before "{0}"', chapter.steps[at.step - 1].title) : undefined],
+    moveDown: [t('$(arrow-down) Move down'), at.step + 1 < chapter.steps.length ? t('after "{0}"', chapter.steps[at.step + 1].title) : undefined],
+    remove: [t('$(trash) Remove the step'), t('later steps are adapted')],
     chapterTitle: [t('$(book) Rename the chapter'), chapter.title],
     splitChapter: [t('$(split-vertical) Start a new chapter here'), undefined],
     joinChapter: [t('$(fold-up) Join with the previous chapter'), presentation.chapters[at.chapter - 1]?.title]
   };
+  // Without checkpoints the steps cannot be adapted.
+  const kinds = availableEdits(presentation, index).filter((kind) => start || !['split', 'moveUp', 'moveDown'].includes(kind));
+  const removable = start !== undefined && presentation.chapters.some((item) => item !== chapter || item.steps.length > 1);
   const picked = await vscode.window.showQuickPick(
-    [...availableEdits(presentation, index).filter((kind) => kind !== 'split' || start), ...(correctable ? (['code'] as const) : [])].map((kind) => ({ label: labels[kind][0], description: labels[kind][1], kind_: kind })),
+    [...kinds, ...(correctable ? (['code'] as const) : []), ...(removable ? (['remove'] as const) : [])].map((kind) => ({ label: labels[kind][0], description: labels[kind][1], kind_: kind })),
     { title: `${index + 1}. ${step.title}`, placeHolder: t('What do you want to change?') }
   );
   if (!picked) return undefined;
   const kind = picked.kind_;
-  if (kind === 'code') return kind;
-  if (kind === 'merge' || kind === 'joinChapter') return { kind, step: index };
+  if (kind === 'code' || kind === 'remove') return kind;
+  if (kind === 'moveUp' || kind === 'moveDown' || kind === 'merge' || kind === 'joinChapter') return { kind, step: index };
   if (kind === 'objective') {
     const objective = await vscode.window.showInputBox({
       title: `${index + 1}. ${step.title}`,

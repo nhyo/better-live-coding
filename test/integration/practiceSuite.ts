@@ -5,7 +5,7 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 
 interface Api {
-  stepEditor: { apply(root: string, edit: object): Promise<void>; undo(root: string): Promise<void>; openCode(root: string, step: number, file: string): Promise<void>; renameLater(target: object, text: string, names: string[]): Promise<void> };
+  stepEditor: { apply(root: string, edit: object): Promise<void>; undo(root: string): Promise<void>; remove(root: string, step: number, resolution?: string): Promise<void>; openCode(root: string, step: number, file: string): Promise<void>; renameLater(target: object, text: string, names: string[]): Promise<void> };
   handoutExporter: { create(root: string): Promise<string> };
   controller: {
     presenting: boolean;
@@ -77,6 +77,11 @@ export async function run(): Promise<void> {
 
   const snapshot = path.join(root, '.better-live-coding', 'checkpoints', 'initial.json');
   const recorded = fs.readFileSync(snapshot, 'utf8');
+  await stepEditor.remove(root, 0, 'mine');
+  assert.doesNotMatch(await handoutExporter.create(root), /Declare second/);
+  await stepEditor.undo(root);
+  assert.equal(fs.readFileSync(config, 'utf8'), original, 'the removed step is back');
+  log('✓ a step was removed and restored');
   await stepEditor.openCode(root, -1, 'app.ts');
   const opened = vscode.window.tabGroups.activeTabGroup.activeTab!;
   assert.ok(opened.input instanceof vscode.TabInputText);

@@ -108,15 +108,27 @@ Recorded and imported steps only have a title. Run **Better Live Coding: Edit St
 - join a step with the next one, for example after importing very small commits;
 - split a step in two: check the changes that come first, and the others become the next step. Checking a later change also
   lets you explain it first; join the steps again to change only the order;
+- move a step before or after its neighbour in the same chapter. The finished code stays the same; steps that change the same
+  lines cannot change places;
 - start a new chapter at a step, rename a chapter or join it with the previous one.
 
-These changes never alter the presented code. Like corrections, they count as a new version of the presentation: progress saved in the
+These changes never alter the finished code. Like corrections, they count as a new version of the presentation: progress saved in the
 middle of a presentation or practice session starts over. *Undo the last edit* in the list takes back edits made since the
 window was opened.
 
 Large pieces of code and new files are listed block by block when you split a step: functions, the methods of a class and other
 sections between blank lines. A method always brings the frame of its class. Code without blank lines in between stays in one
 piece, and changes that build on each other cannot be separated.
+
+### Remove a step
+
+*Remove the step* takes out a step you do not want to show, together with the code it wrote. Later steps are adapted, so nothing
+has to be recorded again.
+
+- If a later step changes code of the removed step, a dialog shows both versions and you decide whether that step keeps the code.
+- Steps with nothing left to do are removed too, for example one that only took back the removed code. You are told which.
+- You are also told if later steps still use a variable, function or class that the removed step declared.
+- Your working files are not changed. If you use `workspace.finalDirectory`, update it yourself.
 
 ### Correct the code of a step
 

@@ -79,8 +79,9 @@ export function reviseStep(presentation: Presentation, set: CheckpointSet, corre
   return { presentation: result, conflicts, leftovers: leftovers.filter(({ name }) => !names.has(name)) };
 }
 
-/** A later step on top of the corrected files. `oldStart` and `oldEnd` are the files around it before the correction. */
-function carryOver(step: Step, oldStart: FileSet, oldEnd: FileSet, start: FileSet, resolution?: Resolution): { operations: Operation[]; end: FileSet; conflicts: Conflict[] } {
+/** A later step on top of the corrected files. `oldStart` and `oldEnd` are the files around it before the correction.
+ * `mayBeEmpty` returns no operations for a step that has nothing left to do. */
+export function carryOver(step: Step, oldStart: FileSet, oldEnd: FileSet, start: FileSet, resolution?: Resolution, mayBeEmpty = false): { operations: Operation[]; end: FileSet; conflicts: Conflict[] } {
   const adapted = adaptStep(step, oldStart, start, resolution);
   let operations = adapted.step.operations;
   const end = { ...adapted.end };
@@ -99,11 +100,11 @@ function carryOver(step: Step, oldStart: FileSet, oldEnd: FileSet, start: FileSe
     }
     if (settled.get(file) === undefined) conflicts.push(conflict);
   }
-  return { operations: tidy(step, operations, start, end), end, conflicts };
+  return { operations: tidy(step, operations, start, end, mayBeEmpty), end, conflicts };
 }
 
-/** Prefers the operations as they were written, and never leaves a step without any. */
-function tidy(step: Step, operations: Operation[], start: FileSet, end: FileSet): Operation[] {
+/** Prefers the operations as they were written, and leaves a step without any only if that is allowed. */
+function tidy(step: Step, operations: Operation[], start: FileSet, end: FileSet, mayBeEmpty: boolean): Operation[] {
   const reaches = (candidate: Operation[]) => {
     const state = play(candidate, step, start);
     return state !== undefined && Object.keys(end).every((file) => (state[file] ?? null) === (end[file] ?? null));
@@ -121,7 +122,7 @@ function tidy(step: Step, operations: Operation[], start: FileSet, end: FileSet)
       if (reaches(candidate)) result[index] = original;
     });
   }
-  if (result.length > 0) return result;
+  if (result.length > 0 || mayBeEmpty) return result;
   const file = [...step.operations.map((operation) => operation.file), ...Object.keys(end)].find((name) => typeof end[name] === 'string');
   if (!file) throw new Error(t('Step "{0}" would not change anything any more. Join it with another step instead.', step.title));
   return [{ type: 'openFile', file }];
@@ -156,7 +157,7 @@ function correctOperations(operations: Operation[], file: string, before: string
   return replaceOperations(operations, operations, file, created);
 }
 
-function rewriteFile(operations: Operation[], file: string, before: string | null, after: string | null): Operation[] {
+export function rewriteFile(operations: Operation[], file: string, before: string | null, after: string | null): Operation[] {
   if (after !== null) return correctOperations(operations, file, before, after);
   return replaceOperations(operations, operations, file, operationsBetween(file, before, after));
 }

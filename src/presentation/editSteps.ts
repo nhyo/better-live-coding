@@ -1,7 +1,7 @@
 /**
  * Changes how a presentation is divided and described. These edits never change
- * what it types; only `correctStepFile` does, for a place the author corrected in
- * a step or in a starting file.
+ * the finished code; only `correctStepFile` does, for a place the author corrected in
+ * a step or in a starting file, and `removeStepFromFile`.
  */
 
 import * as fs from 'node:fs/promises';
@@ -15,6 +15,7 @@ import { FileSet, applyStep } from '../engine/operations';
 import { isInside } from '../utilities/paths';
 import { t } from '../utilities/l10n';
 import { BOM, applyEol, normalizeEol } from '../utilities/text';
+import { Removal, removeStep, swapSteps } from './arrangeSteps';
 import { Resolution } from './improvise';
 import { INITIAL_SNAPSHOT, MANIFEST, Project, loadProject } from './project';
 import { Revision, START, correctableFiles, reviseStep } from './reviseStep';
@@ -29,6 +30,9 @@ export type StepEdit =
   | { kind: 'merge'; step: number }
   /** The chosen entries of `stepParts` stay in the step, in their order; the others become the next step. */
   | { kind: 'split'; step: number; first: number[]; title: string }
+  /** The step changes places with the one before or after it in the same chapter. */
+  | { kind: 'moveUp'; step: number }
+  | { kind: 'moveDown'; step: number }
   | { kind: 'chapterTitle'; step: number; title: string }
   /** The step becomes the first one of a new chapter. */
   | { kind: 'splitChapter'; step: number; title: string }
@@ -75,12 +79,19 @@ export function availableEdits(presentation: Presentation, index: number): StepE
     'objective',
     ...(last ? [] : (['merge'] as const)),
     ...(canSplit(steps[at.step]) ? (['split'] as const) : []),
+    ...(at.step === 0 ? [] : (['moveUp'] as const)),
+    ...(last ? [] : (['moveDown'] as const)),
     ...(at.step === 0 ? (['chapterTitle'] as const) : (['splitChapter'] as const)),
     ...(at.step === 0 && at.chapter > 0 ? (['joinChapter'] as const) : [])
   ];
 }
 
-/** Splitting a step needs the files before it (`start`). */
+/** The first step that an edit changes. */
+export function firstStep(edit: StepEdit): number {
+  return edit.kind === 'moveUp' ? edit.step - 1 : edit.step;
+}
+
+/** Splitting and moving need the files before the first step they change (`start`). */
 export function editPresentation(presentation: Presentation, edit: StepEdit, start?: FileSet): Presentation {
   const result = structuredClone(presentation);
   const at = locateStep(result, edit.step);
@@ -107,6 +118,13 @@ export function editPresentation(presentation: Presentation, edit: StepEdit, sta
       const { objective: _objective, thinking: _thinking, ...rest } = step;
       step.operations = first;
       chapter.steps.splice(at.step + 1, 0, { ...rest, id: `${step.id}-${number}`, title: edit.title.trim(), operations: second });
+      break;
+    }
+    case 'moveUp':
+    case 'moveDown': {
+      if (!start) throw new Error('The files before the step are missing.');
+      const position = edit.kind === 'moveUp' ? at.step - 1 : at.step;
+      chapter.steps.splice(position, 2, ...swapSteps(chapter.steps[position], chapter.steps[position + 1], start));
       break;
     }
     case 'chapterTitle':
@@ -145,7 +163,7 @@ export async function editPresentationFile(root: string, edit: StepEdit, configF
   const { presentation, diagnostics } = parsePresentation(source);
   if (!presentation) throw new Error(diagnostics.find((item) => item.severity === 'error')?.message ?? t('unknown error'));
   const { project } = await loadProject(root, { configFile });
-  const edited = editPresentation(presentation, edit, project?.checkpoints?.states[edit.step]);
+  const edited = editPresentation(presentation, edit, project?.checkpoints?.states[firstStep(edit)]);
   const failure = validatePresentationObject(edited).diagnostics.find((item) => item.severity === 'error');
   if (failure) throw new Error(failure.message);
 
@@ -159,6 +177,25 @@ export async function editPresentationFile(root: string, edit: StepEdit, configF
   const text = serialize(source, edited);
   await write(root, target, text, configFile);
   return { before: source, after: text };
+}
+
+export type RemovalResult = { status: 'conflict'; conflicts: Removal['conflicts'] } | { status: 'removed'; change: FileChange; emptied: string[]; missing: Removal['missing'] };
+
+/** Removes a step from the presentation file. The code it wrote is missing in all later steps. */
+export async function removeStepFromFile(root: string, step: number, options: { configFile?: string; resolution?: Resolution } = {}): Promise<RemovalResult> {
+  const configFile = options.configFile ?? CONFIG_FILE;
+  const target = path.resolve(root, configFile);
+  if (!isInside(path.resolve(root), target)) throw new Error(t('{0} is outside the workspace folder.', configFile));
+  const source = await fs.readFile(target, 'utf8');
+  const { project, diagnostics } = await loadProject(root, { configFile });
+  if (!project?.checkpoints) throw new Error(diagnostics.find((item) => item.severity === 'error')?.message ?? t('unknown error'));
+  const { presentation, conflicts, emptied, missing } = removeStep(project.presentation, project.checkpoints, step, options.resolution);
+  if (conflicts.length > 0 && !options.resolution) return { status: 'conflict', conflicts };
+  const failure = validatePresentationObject(presentation).diagnostics.find((item) => item.severity === 'error');
+  if (failure) throw new Error(failure.message);
+  const text = serialize(source, presentation);
+  await write(root, target, text, configFile);
+  return { status: 'removed', change: { before: source, after: text }, emptied, missing };
 }
 
 /** Where a series of corrections to the same file of a step began. */
