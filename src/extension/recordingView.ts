@@ -8,6 +8,7 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { ChangeSummary, RecordedFiles, RecordedStep, recordedState, summarizeChanges } from '../presentation/recording';
 import type { Recorder } from './recorder';
+import { t } from '../utilities/l10n';
 
 const SCHEME = 'better-live-coding-recording';
 
@@ -85,12 +86,12 @@ export class RecordingView implements vscode.TreeDataProvider<RecordingNode>, vs
     switch (node.type) {
       case 'pending': {
         const number = this.recorder.stepCount + 1;
-        const item = new vscode.TreeItem(`Now: step ${number}`, node.changes.length > 0 ? Expanded : None);
+        const item = new vscode.TreeItem(t('Now: step {0}', number), node.changes.length > 0 ? Expanded : None);
         item.id = node.changes.length > 0 ? 'pending' : 'pending-empty';
         item.contextValue = node.changes.length > 0 ? 'pending' : undefined;
-        item.description = node.changes.length > 0 ? totals(node.changes) : 'no changes yet';
+        item.description = node.changes.length > 0 ? totals(node.changes) : t('no changes yet');
         item.iconPath = new vscode.ThemeIcon('circle-large-filled', new vscode.ThemeColor('charts.red'));
-        item.tooltip = node.changes.length > 0 ? 'These changes are not recorded yet. Record the step when it is finished.' : 'Write code; your changes appear here.';
+        item.tooltip = node.changes.length > 0 ? t('These changes are not recorded yet. Record the step when it is finished.') : t('Write code; your changes appear here.');
         return item;
       }
       case 'step': {
@@ -99,7 +100,7 @@ export class RecordingView implements vscode.TreeDataProvider<RecordingNode>, vs
         item.contextValue = 'step';
         item.description = totals(node.changes);
         item.iconPath = new vscode.ThemeIcon('pass-filled', new vscode.ThemeColor('charts.green'));
-        item.tooltip = `Recorded step ${node.index + 1}: ${node.title}`;
+        item.tooltip = t('Recorded step {0}: {1}', node.index + 1, node.title);
         return item;
       }
       case 'file': {
@@ -109,25 +110,25 @@ export class RecordingView implements vscode.TreeDataProvider<RecordingNode>, vs
         item.id = `${node.step ?? 'pending'}:${change.file}`;
         item.description = [lineCounts(change), folder === '.' ? '' : folder].filter(Boolean).join(' · ');
         item.iconPath = icon(change.kind);
-        item.tooltip = `${change.file}: ${change.kind === 'created' ? 'new file' : change.kind}. Select to compare.`;
-        item.command = { command: 'betterLiveCoding.showRecordedChange', title: 'Show Recorded Change', arguments: [node] };
+        item.tooltip = t('{0}: {1}. Select to compare.', change.file, change.kind === 'created' ? t('new file') : change.kind === 'deleted' ? t('deleted') : t('edited'));
+        item.command = { command: 'betterLiveCoding.showRecordedChange', title: t('Show Recorded Change'), arguments: [node] };
         return item;
       }
       case 'action': {
         const record = node.action === 'record';
-        const item = new vscode.TreeItem(record ? 'Record this step…' : 'Finish recording…', None);
+        const item = new vscode.TreeItem(record ? t('Record this step…') : t('Finish recording…'), None);
         item.id = `action:${node.action}`;
         item.iconPath = new vscode.ThemeIcon(record ? 'check' : 'play');
-        item.tooltip = record ? 'The step is finished: give it a title and start the next one.' : 'Create the presentation from the recorded steps.';
+        item.tooltip = record ? t('The step is finished: give it a title and start the next one.') : t('Create the presentation from the recorded steps.');
         item.command = { command: record ? 'betterLiveCoding.recordStep' : 'betterLiveCoding.finishRecording', title: item.label as string };
         return item;
       }
       case 'skipped': {
-        const item = new vscode.TreeItem('Not recorded', Collapsed);
+        const item = new vscode.TreeItem(t('Not recorded'), Collapsed);
         item.id = 'skipped';
-        item.description = `${node.files.length} file${node.files.length === 1 ? '' : 's'}`;
+        item.description = t('{0} file{1}', node.files.length, node.files.length === 1 ? '' : 's');
         item.iconPath = new vscode.ThemeIcon('circle-slash');
-        item.tooltip = 'Binary files, files that are not UTF-8 and files over 512 KB cannot be recorded.';
+        item.tooltip = t('Binary files, files that are not UTF-8 and files over 512 KB cannot be recorded.');
         return item;
       }
       case 'skippedFile': {
@@ -143,8 +144,8 @@ export class RecordingView implements vscode.TreeDataProvider<RecordingNode>, vs
     this.treeChanged.fire();
     const recording = this.recorder.isRecording;
     const files = Object.keys(this.recorder.liveChanges).length;
-    this.view.badge = recording && files > 0 ? { value: files, tooltip: `${files} changed file(s) not recorded yet` } : undefined;
-    this.view.description = recording ? `${this.recorder.stepCount} recorded` : undefined;
+    this.view.badge = recording && files > 0 ? { value: files, tooltip: t('{0} changed file(s) not recorded yet', files) } : undefined;
+    this.view.description = recording ? t('{0} recorded', this.recorder.stepCount) : undefined;
     if (recording && !this.wasRecording) {
       const first = this.roots()[0];
       // Shows the panel without taking the focus away from the editor.
@@ -158,9 +159,9 @@ export class RecordingView implements vscode.TreeDataProvider<RecordingNode>, vs
   async rename(node: unknown): Promise<void> {
     if (!isNode(node) || node.type !== 'step') return;
     const title = await vscode.window.showInputBox({
-      title: `Rename Step ${node.index + 1}`,
+      title: t('Rename Step {0}', node.index + 1),
       value: node.title,
-      validateInput: (value) => (value.trim() === '' ? 'Enter a title.' : undefined)
+      validateInput: (value) => (value.trim() === '' ? t('Enter a title.') : undefined)
     });
     if (title) await this.recorder.rename(node.index, title);
   }
@@ -178,7 +179,7 @@ export class RecordingView implements vscode.TreeDataProvider<RecordingNode>, vs
         : kind === 'deleted'
           ? this.stateUri(-1, file)
           : vscode.Uri.file(path.resolve(root, recording.workingDirectory, file));
-    const label = node.step === undefined ? 'not recorded yet' : `step ${node.step + 1}`;
+    const label = node.step === undefined ? t('not recorded yet') : t('step {0}', node.step + 1);
     await vscode.commands.executeCommand('vscode.diff', before, after, `${path.posix.basename(file)} (${label})`, { preview: true, preserveFocus: true });
   }
 
@@ -206,7 +207,7 @@ function lineCounts(change: { added: number; removed: number }): string {
 
 function totals(changes: ChangeSummary[]): string {
   const sum = changes.reduce((total, change) => ({ added: total.added + change.added, removed: total.removed + change.removed }), { added: 0, removed: 0 });
-  return [`${changes.length} file${changes.length === 1 ? '' : 's'}`, lineCounts(sum)].filter(Boolean).join(' · ');
+  return [t('{0} file{1}', changes.length, changes.length === 1 ? '' : 's'), lineCounts(sum)].filter(Boolean).join(' · ');
 }
 
 function icon(kind: ChangeSummary['kind']): vscode.ThemeIcon {

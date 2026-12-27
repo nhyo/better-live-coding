@@ -12,6 +12,7 @@ import { EditSuppressor } from '../engine/suppressor';
 import { resolveInside } from '../checkpoints/fileStore';
 import { BOM, Eol, Position } from '../utilities/text';
 import { isInside } from '../utilities/paths';
+import { t } from '../utilities/l10n';
 
 export class VscodeHost implements EditorHost {
   readonly suppressor = new EditSuppressor();
@@ -63,7 +64,7 @@ export class VscodeHost implements EditorHost {
     if (options?.create) {
       await fs.mkdir(path.dirname(uri.fsPath), { recursive: true });
       const existing = await this.readFile(file);
-      if (existing !== undefined && existing !== '') throw new Error(`Cannot create ${file}: it already exists.`);
+      if (existing !== undefined && existing !== '') throw new Error(t('Cannot create {0}: it already exists.', file));
       if (existing === undefined) await this.suppressor.run(file, () => fs.writeFile(uri.fsPath, '', 'utf8'));
     }
     const editor = await this.editorFor(file);
@@ -112,7 +113,7 @@ export class VscodeHost implements EditorHost {
           undoStopBefore: false,
           undoStopAfter: false
         });
-        if (!ok) throw new Error(`VS Code rejected an edit in ${file}.`);
+        if (!ok) throw new Error(t('VS Code rejected an edit in {0}.', file));
       },
       () => editor.document.version
     );
@@ -127,7 +128,7 @@ export class VscodeHost implements EditorHost {
           (builder) => builder.delete(new vscode.Range(new vscode.Position(start.line, start.character), new vscode.Position(end.line, end.character))),
           { undoStopBefore: false, undoStopAfter: false }
         );
-        if (!ok) throw new Error(`VS Code rejected an edit in ${file}.`);
+        if (!ok) throw new Error(t('VS Code rejected an edit in {0}.', file));
       },
       () => editor.document.version
     );
@@ -150,7 +151,7 @@ export class VscodeHost implements EditorHost {
       async () => {
         const edit = new vscode.WorkspaceEdit();
         edit.replace(uri, new vscode.Range(document.positionAt(0), document.positionAt(document.getText().length)), text);
-        if (!(await vscode.workspace.applyEdit(edit))) throw new Error(`Could not write ${file}.`);
+        if (!(await vscode.workspace.applyEdit(edit))) throw new Error(t('Could not write {0}.', file));
         if (document.eol !== wanted) {
           const editor = await this.editorFor(file);
           await editor.edit((builder) => builder.setEndOfLine(wanted));

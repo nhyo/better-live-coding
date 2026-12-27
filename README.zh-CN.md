@@ -39,6 +39,8 @@ code --install-extension better-live-coding-1.1.0.vsix
 
 ## 录制演示
 
+> 界面跟随 VS Code 的显示语言。中文界面需要安装 VS Code 的中文语言包；下文使用英文命令名，中文名称见[命令表](#命令与快捷键)。
+
 创建演示最快的方式，是把代码正常写一遍：
 
 1. 打开项目，运行 **Better Live Coding: Start Recording**。
@@ -54,6 +56,7 @@ code --install-extension better-live-coding-1.1.0.vsix
 - **Not recorded**：无法录制的文件，例如图片。
 
 点击文件可以对比这一步前后的差异。列表里有 *Record this step…*（记录这一步）和 *Finish recording…*（完成录制），撤销和放弃在面板顶部的工具栏。
+没有录制且文件夹里已有演示时，面板会显示 *Play from the Beginning*（从头播放）和 *Continue from the Current State*（从当前状态继续）按钮。
 
 每一步播放的是修改的*最终结果*，不包含打错和返工的过程。同一步内先新建文件，再从上到下编辑，最后删除文件；想换讲解顺序可以修改
 `presentation.json`。已有的演示会改名备份，不会被覆盖。重新加载窗口后可以继续录制。
@@ -170,26 +173,26 @@ Human Mode 默认开启，且完全确定（基于 seed、步骤、操作和字�
 
 ## 命令与快捷键
 
-| 命令 | 默认快捷键 |
-| --- | --- |
-| Better Live Coding: Initialize Presentation | |
-| Better Live Coding: Start Recording | |
-| Better Live Coding: Record Step | `Ctrl+Alt+N` / `Cmd+Alt+N`（录制中） |
-| Better Live Coding: Undo Last Recorded Step | |
-| Better Live Coding: Finish Recording | |
-| Better Live Coding: Discard Recording | |
-| Better Live Coding: Start Presentation Mode | |
-| Better Live Coding: Run Next Step | `Enter`（演示模式且编辑器获得焦点） |
-| Better Live Coding: Pause or Resume | `Ctrl+Alt+P` / `Cmd+Alt+P` |
-| Better Live Coding: Skip Current Animation | `Ctrl+Alt+S` / `Cmd+Alt+S` |
-| Better Live Coding: Restart Current Step | `Ctrl+Alt+R` / `Cmd+Alt+R` |
-| Better Live Coding: Restart from Initial Checkpoint | |
-| Better Live Coding: Restore Checkpoint | |
-| Better Live Coding: Validate Presentation | |
-| Better Live Coding: Preview Steps | |
-| Better Live Coding: Generate Checkpoints | |
-| Better Live Coding: Generate Candidate Operations from Two Directories | |
-| Better Live Coding: Exit Presentation Mode | `Ctrl+Alt+Q` / `Cmd+Alt+Q` |
+| 命令 | 中文界面中的名称 | 默认快捷键 |
+| --- | --- | --- |
+| Better Live Coding: Initialize Presentation | 初始化演示 | |
+| Better Live Coding: Start Recording | 开始录制 | |
+| Better Live Coding: Record Step | 记录这一步 | `Ctrl+Alt+N` / `Cmd+Alt+N`（录制中） |
+| Better Live Coding: Undo Last Recorded Step | 撤销上一次记录 | |
+| Better Live Coding: Finish Recording | 完成录制 | |
+| Better Live Coding: Discard Recording | 放弃录制 | |
+| Better Live Coding: Start Presentation Mode | 开始演示 | |
+| Better Live Coding: Run Next Step | 播放下一步 | `Enter`（演示模式且编辑器获得焦点） |
+| Better Live Coding: Pause or Resume | 暂停或继续 | `Ctrl+Alt+P` / `Cmd+Alt+P` |
+| Better Live Coding: Skip Current Animation | 跳过当前动画 | `Ctrl+Alt+S` / `Cmd+Alt+S` |
+| Better Live Coding: Restart Current Step | 重播当前步骤 | `Ctrl+Alt+R` / `Cmd+Alt+R` |
+| Better Live Coding: Restart from Initial Checkpoint | 从头重新开始 | |
+| Better Live Coding: Restore Checkpoint | 恢复检查点 | |
+| Better Live Coding: Validate Presentation | 校验演示 | |
+| Better Live Coding: Preview Steps | 预览步骤 | |
+| Better Live Coding: Generate Checkpoints | 生成检查点 | |
+| Better Live Coding: Generate Candidate Operations from Two Directories | 对比两个目录并生成候选操作 | |
+| Better Live Coding: Exit Presentation Mode | 退出演示 | `Ctrl+Alt+Q` / `Cmd+Alt+Q` |
 
 **Enter** 只在演示模式开启*且*文本编辑器获得焦点时生效；在集成终端、补全框、重命名框和查找框中不会触发。步骤执行期间的 Enter
 会被吞掉并忽略。*Exit Presentation Mode* 后 Enter 恢复正常。点击状态栏项也可以运行下一步。

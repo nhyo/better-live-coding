@@ -5,6 +5,7 @@
 
 import { FlatStep, Presentation } from '../config/types';
 import { resolvePace } from '../engine/pacing';
+import { t } from '../utilities/l10n';
 
 export interface PreviewState {
   presentation: Presentation;
@@ -17,16 +18,16 @@ export interface PreviewState {
 }
 
 export function statusText(steps: FlatStep[], completedSteps: number): string {
-  if (steps.length === 0) return 'No steps';
-  if (completedSteps >= steps.length) return 'Complete';
+  if (steps.length === 0) return t('No steps');
+  if (completedSteps >= steps.length) return t('Complete');
   const next = steps[completedSteps];
-  return `Stage ${next.chapterIndex + 1} · Step ${next.stepIndexInChapter + 1}/${next.stepsInChapter}`;
+  return t('Stage {0} · Step {1}/{2}', next.chapterIndex + 1, next.stepIndexInChapter + 1, next.stepsInChapter);
 }
 
 export function stepPace(flat: FlatStep): string {
   const paces = new Set(flat.step.operations.filter((operation) => !['moveCursor', 'selectRange', 'openFile', 'deleteFile'].includes(operation.type)).map((operation) => resolvePace(operation, flat.step)));
   if (paces.size === 0) return '—';
-  return [...paces].sort().join(' + ');
+  return [...paces].sort().map((pace) => (pace === 'slow' ? t('slow') : t('fast'))).join(' + ');
 }
 
 export function stepFiles(flat: FlatStep): string[] {
@@ -48,46 +49,46 @@ h1{font-size:1.1em;margin:10px 0 4px}h2{font-size:1em;margin:14px 0 4px;color:va
 table{border-collapse:collapse}td{padding:1px 8px 1px 0;vertical-align:top}kbd{border:1px solid var(--vscode-widget-border,#888);border-radius:3px;padding:0 3px;font-size:.85em}
 </style></head><body>`;
   if (!state) {
-    return `${head}<h1>Better Live Coding</h1><p class="muted">No presentation loaded. Run <b>Better Live Coding: Initialize Presentation</b> or <b>Start Presentation Mode</b>.</p></body></html>`;
+    return `${head}<h1>Better Live Coding</h1><p class="muted">${escapeHtml(t('No presentation loaded. Record one in the Recording panel, or run "Initialize Presentation" to write it by hand.'))}</p></body></html>`;
   }
   const { presentation, steps, completedSteps } = state;
   const current = steps[completedSteps];
   const next = steps[completedSteps + 1];
-  const mode = !state.active ? 'Not presenting' : state.paused ? 'Paused' : state.running ? 'Typing' : 'Waiting for Enter';
+  const mode = !state.active ? t('Not presenting') : state.paused ? t('Paused') : state.running ? t('Typing') : t('Waiting for Enter');
   const parts: string[] = [head];
   parts.push(`<h1>${escapeHtml(presentation.title)}</h1>`);
   parts.push(`<p><span class="badge">${escapeHtml(statusText(steps, completedSteps))}</span> <span class="muted">${escapeHtml(mode)}</span></p>`);
-  parts.push(`<p class="muted">Checkpoint: ${escapeHtml(state.checkpointLabel)}</p>`);
+  parts.push(`<p class="muted">${escapeHtml(state.checkpointLabel)}</p>`);
   if (current) {
-    parts.push(`<h2>${state.running ? 'Current step' : 'Next step (Enter)'}</h2>`);
+    parts.push(`<h2>${escapeHtml(state.running ? t('Current step') : t('Next step (Enter)'))}</h2>`);
     parts.push(`<table>
-<tr><td class="muted">Chapter</td><td>${escapeHtml(current.chapter.title)}</td></tr>
-<tr><td class="muted">Step</td><td>${escapeHtml(current.step.title)}</td></tr>
-<tr><td class="muted">Objective</td><td>${escapeHtml(current.step.objective ?? current.chapter.objective ?? '—')}</td></tr>
-<tr><td class="muted">Files</td><td>${stepFiles(current).map((file) => `<code>${escapeHtml(file)}</code>`).join('<br>')}</td></tr>
-<tr><td class="muted">Operations</td><td>${current.step.operations.length}</td></tr>
-<tr><td class="muted">Pace</td><td>${escapeHtml(stepPace(current))}</td></tr>
+<tr><td class="muted">${escapeHtml(t('Chapter'))}</td><td>${escapeHtml(current.chapter.title)}</td></tr>
+<tr><td class="muted">${escapeHtml(t('Step'))}</td><td>${escapeHtml(current.step.title)}</td></tr>
+<tr><td class="muted">${escapeHtml(t('Objective'))}</td><td>${escapeHtml(current.step.objective ?? current.chapter.objective ?? '—')}</td></tr>
+<tr><td class="muted">${escapeHtml(t('Files'))}</td><td>${stepFiles(current).map((file) => `<code>${escapeHtml(file)}</code>`).join('<br>')}</td></tr>
+<tr><td class="muted">${escapeHtml(t('Operations'))}</td><td>${current.step.operations.length}</td></tr>
+<tr><td class="muted">${escapeHtml(t('Pace'))}</td><td>${escapeHtml(stepPace(current))}</td></tr>
 </table>`);
-    parts.push(`<h2>Afterwards</h2><p>${next ? `${escapeHtml(next.chapter.title)} · ${escapeHtml(next.step.title)}` : '<span class="muted">Final step</span>'}</p>`);
+    parts.push(`<h2>${escapeHtml(t('Afterwards'))}</h2><p>${next ? `${escapeHtml(next.chapter.title)} · ${escapeHtml(next.step.title)}` : `<span class="muted">${escapeHtml(t('Final step'))}</span>`}</p>`);
   } else {
-    parts.push('<p>All steps are complete.</p>');
+    parts.push(`<p>${escapeHtml(t('All steps are complete.'))}</p>`);
   }
-  parts.push('<h2>Outline</h2>');
+  parts.push(`<h2>${escapeHtml(t('Outline'))}</h2>`);
   for (const [chapterIndex, chapter] of presentation.chapters.entries()) {
     parts.push(`<div><b>${chapterIndex + 1}. ${escapeHtml(chapter.title)}</b><ul>`);
     for (const flat of steps.filter((item) => item.chapterIndex === chapterIndex)) {
       const cls = flat.index < completedSteps ? 'done' : flat.index === completedSteps ? 'current' : '';
       const mark = flat.index < completedSteps ? '✓' : flat.index === completedSteps ? '▶' : '·';
-      parts.push(`<li class="${cls}">${mark} ${escapeHtml(flat.step.title)} <span class="muted">(${flat.step.operations.length} ops · ${escapeHtml(stepPace(flat))})</span></li>`);
+      parts.push(`<li class="${cls}">${mark} ${escapeHtml(flat.step.title)} <span class="muted">(${escapeHtml(t('{0} ops · {1}', flat.step.operations.length, stepPace(flat)))})</span></li>`);
     }
     parts.push('</ul></div>');
   }
-  parts.push(`<h2>Shortcuts</h2><table>
-<tr><td><kbd>Enter</kbd></td><td>Run next step (editor focused, presentation mode on)</td></tr>
-<tr><td><kbd>Ctrl/Cmd+Alt+P</kbd></td><td>Pause or resume</td></tr>
-<tr><td><kbd>Ctrl/Cmd+Alt+S</kbd></td><td>Skip current animation</td></tr>
-<tr><td><kbd>Ctrl/Cmd+Alt+R</kbd></td><td>Restart current step</td></tr>
-<tr><td><kbd>Ctrl/Cmd+Alt+Q</kbd></td><td>Exit presentation mode</td></tr>
+  parts.push(`<h2>${escapeHtml(t('Shortcuts'))}</h2><table>
+<tr><td><kbd>Enter</kbd></td><td>${escapeHtml(t('Run next step (editor focused, presentation mode on)'))}</td></tr>
+<tr><td><kbd>Ctrl/Cmd+Alt+P</kbd></td><td>${escapeHtml(t('Pause or resume'))}</td></tr>
+<tr><td><kbd>Ctrl/Cmd+Alt+S</kbd></td><td>${escapeHtml(t('Skip current animation'))}</td></tr>
+<tr><td><kbd>Ctrl/Cmd+Alt+R</kbd></td><td>${escapeHtml(t('Restart current step'))}</td></tr>
+<tr><td><kbd>Ctrl/Cmd+Alt+Q</kbd></td><td>${escapeHtml(t('Exit presentation mode'))}</td></tr>
 </table></body></html>`);
   return parts.join('\n');
 }

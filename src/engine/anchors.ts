@@ -6,6 +6,7 @@
 
 import { Anchor } from '../config/types';
 import { countOccurrences, positionToOffset, preview } from '../utilities/text';
+import { t } from '../utilities/l10n';
 
 export class AnchorError extends Error {
   constructor(message: string, readonly hint?: string) {
@@ -37,17 +38,17 @@ export function resolveAnchor(normalized: string, anchor: Anchor, description: s
   if (anchor.text !== undefined) {
     const needle = anchor.text.replace(/\r\n?/g, '\n');
     const matches = countOccurrences(area, needle);
-    const where = hasLine ? ` on line ${anchor.line}` : '';
+    const where = hasLine ? t(' on line {0}', anchor.line) : '';
     if (matches.length === 0) {
       throw new AnchorError(
-        `Anchor not found for ${description}${where}: "${preview(needle)}".`,
-        'The file does not contain this text at this point of the presentation. Check earlier steps, whitespace and indentation.'
+        t('Anchor not found for {0}{1}: "{2}".', description, where, preview(needle)),
+        t('The file does not contain this text at this point of the presentation. Check earlier steps, whitespace and indentation.')
       );
     }
     if (matches.length > 1) {
       throw new AnchorError(
-        `Anchor is not unique for ${description}${where}: "${preview(needle)}" occurs ${matches.length} times.`,
-        'Extend the anchor text with neighbouring code, or add "line" to the anchor.'
+        t('Anchor is not unique for {0}{1}: "{2}" occurs {3} times.', description, where, preview(needle), matches.length),
+        t('Extend the anchor text with neighbouring code, or add "line" to the anchor.')
       );
     }
     return { start: areaStart + matches[0], end: areaStart + matches[0] + needle.length };
@@ -57,12 +58,12 @@ export function resolveAnchor(normalized: string, anchor: Anchor, description: s
     const expression = new RegExp(anchor.regex, `${anchor.flags ?? ''}g`);
     const matches = [...area.matchAll(expression)].filter((match) => match[0].length > 0);
     if (matches.length === 0) {
-      throw new AnchorError(`Regex anchor /${anchor.regex}/ did not match for ${description}.`, 'Check the expression against the file at this step.');
+      throw new AnchorError(t('Regex anchor /{0}/ did not match for {1}.', anchor.regex, description), t('Check the expression against the file at this step.'));
     }
     if (matches.length > 1) {
       throw new AnchorError(
-        `Regex anchor /${anchor.regex}/ matched ${matches.length} times for ${description}.`,
-        'Make the expression more specific so it matches exactly once.'
+        t('Regex anchor /{0}/ matched {1} times for {2}.', anchor.regex, matches.length, description),
+        t('Make the expression more specific so it matches exactly once.')
       );
     }
     const start = areaStart + (matches[0].index ?? 0);
@@ -73,13 +74,13 @@ export function resolveAnchor(normalized: string, anchor: Anchor, description: s
     const start = positionToOffsetChecked(normalized, anchor.line! - 1, (anchor.column ?? 1) - 1, description);
     if (anchor.endLine !== undefined) {
       const end = positionToOffsetChecked(normalized, anchor.endLine - 1, (anchor.endColumn ?? 1) - 1, description);
-      if (end < start) throw new AnchorError(`Anchor range for ${description} ends before it starts.`);
+      if (end < start) throw new AnchorError(t('Anchor range for {0} ends before it starts.', description));
       return { start, end };
     }
     return { start, end: start };
   }
 
-  throw new AnchorError(`Anchor for ${description} has neither text, regex nor line.`);
+  throw new AnchorError(t('Anchor for {0} has neither text, regex nor line.', description));
 }
 
 function lineStartOffset(normalized: string, line: number, description: string): number {
@@ -90,6 +91,6 @@ function positionToOffsetChecked(normalized: string, line: number, character: nu
   try {
     return positionToOffset(normalized, { line, character });
   } catch (error) {
-    throw new AnchorError(`Invalid anchor position for ${description}: ${(error as Error).message}`);
+    throw new AnchorError(t('Invalid anchor position for {0}: {1}', description, (error as Error).message));
   }
 }

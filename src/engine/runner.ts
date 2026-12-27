@@ -20,18 +20,19 @@ import {
   thinkingPause
 } from './pacing';
 import { StepStateMachine } from './stateMachine';
+import { t } from '../utilities/l10n';
 
 export type RunOutcome = 'completed' | 'skipped' | 'aborted';
 
 export class Interrupted extends Error {
   constructor(readonly kind: 'skip' | 'abort') {
-    super(kind === 'skip' ? 'Animation skipped.' : 'Run aborted.');
+    super(kind === 'skip' ? t('Animation skipped.') : t('Run aborted.'));
   }
 }
 
 export class DriftError extends Error {
   constructor(readonly file: string) {
-    super(`${file} was modified outside the presentation while the step was running.`);
+    super(t('{0} was modified outside the presentation while the step was running.', file));
   }
 }
 
@@ -99,7 +100,7 @@ export class StepRunner {
 
     switch (plan.kind) {
       case 'deleteFile': {
-        this.host.status(`Removing · ${file}`);
+        this.host.status(t('Removing · {0}', file));
         await this.think(thinking, pace);
         await this.gate();
         await this.host.deleteFile(file);
@@ -107,7 +108,7 @@ export class StepRunner {
         return;
       }
       case 'replaceFile': {
-        this.host.status(`Replacing · ${file}`);
+        this.host.status(t('Replacing · {0}', file));
         await this.gate();
         await this.host.writeFile(file, applyEol(plan.after, this.host.eolOf(file)));
         await this.host.saveWithoutFormatting(file);
@@ -128,7 +129,7 @@ export class StepRunner {
         const end = offsetToPosition(plan.before, plan.deleteEnd);
         if (plan.showSelection) await this.host.setSelection(file, start, end, scroll);
         else await this.host.setSelection(file, start, start, scroll);
-        this.host.status(`Thinking · ${thinking}`);
+        this.host.status(t('Thinking · {0}', thinking));
         await this.think(thinking, pace);
         if (plan.deleteEnd > plan.deleteStart) {
           await this.gate();
@@ -145,7 +146,7 @@ export class StepRunner {
 
   private async switchTo(file: string, create: boolean): Promise<void> {
     if (this.host.activeFile() === file && !create) return;
-    this.host.status(`Switching file · ${file.split('/').pop()}`);
+    this.host.status(t('Switching file · {0}', file.split('/').pop()));
     await this.gate();
     await this.host.openFile(file, create ? { create: true, eol: this.options.newFileEol } : undefined);
     await this.wait(fileSwitchPause(this.settings));
@@ -157,7 +158,7 @@ export class StepRunner {
   }
 
   private async think(thinking: string, pace: ResolvedPace): Promise<void> {
-    this.host.status(`Thinking · ${thinking}`);
+    this.host.status(t('Thinking · {0}', thinking));
     await this.wait(thinkingPause(this.settings, pace));
   }
 
@@ -233,7 +234,7 @@ export class StepRunner {
       if (!hidden) {
         hidden = true;
         await this.host.hideWidgets();
-        this.host.status('Paused · press Pause again to resume');
+        this.host.status(t('Paused · press Pause again to resume'));
       }
       await this.clock.sleep(this.slice);
     }

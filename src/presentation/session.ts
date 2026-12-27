@@ -17,6 +17,7 @@ import { PacingSettings } from '../engine/pacing';
 import { RunOutcome, StepRunner } from '../engine/runner';
 import { StepStateMachine } from '../engine/stateMachine';
 import { applyEol, normalizeEol } from '../utilities/text';
+import { t } from '../utilities/l10n';
 
 export interface SavedSession {
   presentationHash: string;
@@ -154,7 +155,7 @@ export class PresentationSession {
           status: 'error',
           step: flat,
           checkpoint: index,
-          message: `Step "${flat.step.id}" did not produce its expected checkpoint (${files.join(', ')}).`,
+          message: t('Step "{0}" did not produce its expected checkpoint ({1}).', flat.step.id, files.join(', ')),
           files
         };
       }
@@ -204,7 +205,7 @@ export class PresentationSession {
 
   /** Writes checkpoint `index` (declared files only) and moves the state machine there. */
   async restore(index: number): Promise<string[]> {
-    if (index < 0 || index >= this.checkpoints.states.length) throw new RangeError(`Checkpoint ${index} does not exist.`);
+    if (index < 0 || index >= this.checkpoints.states.length) throw new RangeError(t('Checkpoint {0} does not exist.', index));
     await this.interrupt('restore checkpoint');
     const changed = await this.writeCheckpoint(index);
     this.machine.restore(index);

@@ -10,7 +10,7 @@ interface Node {
 }
 
 interface Api {
-  controller: { session?: { steps: unknown[]; machine: { completedSteps: number }; restore(index: number): Promise<string[]> } };
+  controller: { presentationAvailable: boolean; session?: { steps: unknown[]; machine: { completedSteps: number }; restore(index: number): Promise<string[]> } };
   recorder: {
     isRecording: boolean;
     stepCount: number;
@@ -31,6 +31,7 @@ export async function run(): Promise<void> {
   const start = read('app.ts');
 
   assert.deepEqual(api.recordingView.getChildren(), [], 'the panel shows its welcome text');
+  assert.equal(api.controller.presentationAvailable, false, 'no play buttons without a presentation');
   await api.recorder.start({ workingDirectory: '.' });
   assert.equal(api.recorder.isRecording, true);
   const pending = () => api.recordingView.getChildren()[0];
@@ -79,6 +80,8 @@ export async function run(): Promise<void> {
 
   await api.recorder.finish('Recorded demo');
   assert.equal(api.recorder.isRecording, false);
+  assert.equal(api.controller.presentationAvailable, true, 'the panel offers to play the result');
+  assert.deepEqual(api.recordingView.getChildren(), []);
   log('✓ finished into presentation.json');
 
   await vscode.commands.executeCommand('betterLiveCoding.start');

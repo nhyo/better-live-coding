@@ -4,7 +4,12 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { ROOT } from './helpers';
 
-const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+const json = (file: string) => JSON.parse(fs.readFileSync(path.join(ROOT, file), 'utf8'));
+const source = fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8');
+const english: Record<string, string> = json('package.nls.json');
+const chinese: Record<string, string> = json('package.nls.zh-cn.json');
+/** The manifest as VS Code shows it in English. */
+const manifest = JSON.parse(source, (_key, value) => (typeof value === 'string' && /^%.+%$/.test(value) ? (english[value.slice(1, -1)] ?? value) : value));
 
 test('all required commands are contributed with their exact titles', () => {
   const titles = manifest.contributes.commands.map((command: { category: string; title: string }) => `${command.category}: ${command.title}`);
@@ -35,6 +40,14 @@ test('every command used in menus and views is contributed', () => {
   const known = new Set(manifest.contributes.commands.map((command: { command: string }) => command.command));
   for (const items of Object.values(manifest.contributes.menus) as { command: string }[][]) for (const item of items) assert.ok(known.has(item.command), item.command);
   for (const welcome of manifest.contributes.viewsWelcome) for (const [, id] of welcome.contents.matchAll(/command:([\w.]+)/g)) assert.ok(known.has(id), id);
+});
+
+test('manifest texts exist in English and Chinese, with the same command links', () => {
+  const used = [...source.matchAll(/"%([\w.]+)%"/g)].map((match) => match[1]).sort();
+  assert.deepEqual(Object.keys(english).sort(), used);
+  assert.deepEqual(Object.keys(chinese).sort(), used);
+  const links = (text: string) => [...text.matchAll(/\(command:[\w.]+\)|\$\([\w-]+\)/g)].map((match) => match[0]);
+  for (const key of used) assert.deepEqual(links(chinese[key]), links(english[key]), key);
 });
 
 test('Enter is bound only in presentation mode, with a focused editor, never in the terminal', () => {

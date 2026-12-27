@@ -1,7 +1,7 @@
 {
   "name": "better-live-coding",
   "displayName": "Better Live Coding",
-  "description": "Configurable, deterministic live-coding presentations for VS Code: semantic steps, Human Mode typing, multi-file demos and checkpoints.",
+  "description": "%description%",
   "version": "1.1.0",
   "publisher": "better-live-coding",
   "license": "MIT",
@@ -44,109 +44,109 @@
     "commands": [
       {
         "command": "betterLiveCoding.initialize",
-        "title": "Initialize Presentation",
+        "title": "%command.initialize%",
         "category": "Better Live Coding"
       },
       {
         "command": "betterLiveCoding.startRecording",
-        "title": "Start Recording",
+        "title": "%command.startRecording%",
         "category": "Better Live Coding",
         "icon": "$(circle-large-filled)"
       },
       {
         "command": "betterLiveCoding.recordStep",
-        "title": "Record Step",
+        "title": "%command.recordStep%",
         "category": "Better Live Coding",
         "icon": "$(check)"
       },
       {
         "command": "betterLiveCoding.undoRecordedStep",
-        "title": "Undo Last Recorded Step",
+        "title": "%command.undoRecordedStep%",
         "category": "Better Live Coding",
         "icon": "$(discard)"
       },
       {
         "command": "betterLiveCoding.finishRecording",
-        "title": "Finish Recording",
+        "title": "%command.finishRecording%",
         "category": "Better Live Coding",
         "icon": "$(play)"
       },
       {
         "command": "betterLiveCoding.discardRecording",
-        "title": "Discard Recording",
+        "title": "%command.discardRecording%",
         "category": "Better Live Coding",
         "icon": "$(trash)"
       },
       {
         "command": "betterLiveCoding.renameRecordedStep",
-        "title": "Rename Recorded Step",
+        "title": "%command.renameRecordedStep%",
         "category": "Better Live Coding",
         "icon": "$(edit)"
       },
       {
         "command": "betterLiveCoding.showRecordedChange",
-        "title": "Show Recorded Change",
+        "title": "%command.showRecordedChange%",
         "category": "Better Live Coding",
         "icon": "$(diff)"
       },
       {
         "command": "betterLiveCoding.start",
-        "title": "Start Presentation Mode",
+        "title": "%command.start%",
         "category": "Better Live Coding"
       },
       {
         "command": "betterLiveCoding.nextStep",
-        "title": "Run Next Step",
+        "title": "%command.nextStep%",
         "category": "Better Live Coding"
       },
       {
         "command": "betterLiveCoding.pauseResume",
-        "title": "Pause or Resume",
+        "title": "%command.pauseResume%",
         "category": "Better Live Coding"
       },
       {
         "command": "betterLiveCoding.skip",
-        "title": "Skip Current Animation",
+        "title": "%command.skip%",
         "category": "Better Live Coding"
       },
       {
         "command": "betterLiveCoding.restartStep",
-        "title": "Restart Current Step",
+        "title": "%command.restartStep%",
         "category": "Better Live Coding"
       },
       {
         "command": "betterLiveCoding.restartAll",
-        "title": "Restart from Initial Checkpoint",
+        "title": "%command.restartAll%",
         "category": "Better Live Coding"
       },
       {
         "command": "betterLiveCoding.restoreCheckpoint",
-        "title": "Restore Checkpoint",
+        "title": "%command.restoreCheckpoint%",
         "category": "Better Live Coding"
       },
       {
         "command": "betterLiveCoding.validate",
-        "title": "Validate Presentation",
+        "title": "%command.validate%",
         "category": "Better Live Coding"
       },
       {
         "command": "betterLiveCoding.previewSteps",
-        "title": "Preview Steps",
+        "title": "%command.previewSteps%",
         "category": "Better Live Coding"
       },
       {
         "command": "betterLiveCoding.generateCheckpoints",
-        "title": "Generate Checkpoints",
+        "title": "%command.generateCheckpoints%",
         "category": "Better Live Coding"
       },
       {
         "command": "betterLiveCoding.generateCandidates",
-        "title": "Generate Candidate Operations from Two Directories",
+        "title": "%command.generateCandidates%",
         "category": "Better Live Coding"
       },
       {
         "command": "betterLiveCoding.exit",
-        "title": "Exit Presentation Mode",
+        "title": "%command.exit%",
         "category": "Better Live Coding"
       }
     ],
@@ -205,13 +205,13 @@
       "betterLiveCoding": [
         {
           "id": "betterLiveCoding.recordingView",
-          "name": "Recording",
+          "name": "%view.recordingView%",
           "when": "!betterLiveCoding.presentationMode"
         },
         {
           "type": "webview",
           "id": "betterLiveCoding.preview",
-          "name": "Steps"
+          "name": "%view.preview%"
         }
       ]
     },
@@ -227,7 +227,7 @@
         "betterLiveCoding.presentationFile": {
           "type": "string",
           "default": ".better-live-coding/presentation.json",
-          "markdownDescription": "Workspace-relative path of the presentation file."
+          "markdownDescription": "%setting.presentationFile%"
         },
         "betterLiveCoding.recordingExclude": {
           "type": "array",
@@ -257,101 +257,101 @@
             "composer.lock",
             "Gemfile.lock"
           ],
-          "markdownDescription": "File and folder names that *Start Recording* ignores at any depth. Environment files, credentials, `node_modules` and VCS folders are always ignored."
+          "markdownDescription": "%setting.recordingExclude%"
         },
         "betterLiveCoding.humanMode": {
           "type": "boolean",
           "default": true,
-          "markdownDescription": "Deterministic human-like rhythm: per-character variation, punctuation and line pauses, thinking pauses and natural file switches. Disable for a fixed typing speed. A presentation can also turn it off with `humanMode.enabled: false`."
+          "markdownDescription": "%setting.humanMode%"
         },
         "betterLiveCoding.fixedTypingDelayMs": {
           "type": "number",
           "default": 28,
           "minimum": 0,
           "maximum": 200,
-          "description": "Per-character delay when Human Mode is off."
+          "description": "%setting.fixedTypingDelayMs%"
         },
         "betterLiveCoding.fastTypingDelayMinMs": {
           "type": "number",
           "default": 12,
           "minimum": 0,
           "maximum": 200,
-          "description": "Fast pace minimum delay per character (state, types, HTML, CSS, simple UI)."
+          "description": "%setting.fastTypingDelayMinMs%"
         },
         "betterLiveCoding.fastTypingDelayMaxMs": {
           "type": "number",
           "default": 25,
           "minimum": 0,
           "maximum": 250,
-          "description": "Fast pace maximum delay per character."
+          "description": "%setting.fastTypingDelayMaxMs%"
         },
         "betterLiveCoding.slowTypingDelayMinMs": {
           "type": "number",
           "default": 35,
           "minimum": 0,
           "maximum": 300,
-          "description": "Slow pace minimum delay per character (imports, functions, endpoints, core logic)."
+          "description": "%setting.slowTypingDelayMinMs%"
         },
         "betterLiveCoding.slowTypingDelayMaxMs": {
           "type": "number",
           "default": 60,
           "minimum": 0,
           "maximum": 400,
-          "description": "Slow pace maximum delay per character."
+          "description": "%setting.slowTypingDelayMaxMs%"
         },
         "betterLiveCoding.punctuationPauseMs": {
           "type": "number",
           "default": 90,
           "minimum": 0,
           "maximum": 1000,
-          "description": "Extra pause after punctuation (scaled down for fast pace)."
+          "description": "%setting.punctuationPauseMs%"
         },
         "betterLiveCoding.linePauseMs": {
           "type": "number",
           "default": 180,
           "minimum": 0,
           "maximum": 2000,
-          "description": "Extra pause after a line break."
+          "description": "%setting.linePauseMs%"
         },
         "betterLiveCoding.blankLinePauseMs": {
           "type": "number",
           "default": 550,
           "minimum": 0,
           "maximum": 3000,
-          "description": "Extra pause after a blank line."
+          "description": "%setting.blankLinePauseMs%"
         },
         "betterLiveCoding.blockEndPauseMs": {
           "type": "number",
           "default": 400,
           "minimum": 0,
           "maximum": 3000,
-          "description": "Pause after a closing block and after each completed operation."
+          "description": "%setting.blockEndPauseMs%"
         },
         "betterLiveCoding.fileSwitchPauseMs": {
           "type": "number",
           "default": 700,
           "minimum": 0,
           "maximum": 3000,
-          "description": "Pause after switching to another file."
+          "description": "%setting.fileSwitchPauseMs%"
         },
         "betterLiveCoding.thinkingPauseMs": {
           "type": "number",
           "default": 500,
           "minimum": 0,
           "maximum": 3000,
-          "description": "Pause after revealing the edit location, while the status bar shows `Thinking · …`."
+          "description": "%setting.thinkingPauseMs%"
         },
         "betterLiveCoding.suggestionVisibleMs": {
           "type": "number",
           "default": 420,
           "minimum": 0,
           "maximum": 3000,
-          "description": "How long IntelliSense / parameter hints stay visible before typing continues."
+          "description": "%setting.suggestionVisibleMs%"
         },
         "betterLiveCoding.editorEffects": {
           "type": "boolean",
           "default": true,
-          "description": "Trigger IntelliSense after `identifier.` and parameter hints after `identifier(` while typing. Candidates are only shown, never accepted."
+          "description": "%setting.editorEffects%"
         }
       }
     },
@@ -424,7 +424,12 @@
     "viewsWelcome": [
       {
         "view": "betterLiveCoding.recordingView",
-        "contents": "Create a presentation by writing the code once. Mark each finished step; typos and detours are not recorded.\n[Start Recording](command:betterLiveCoding.startRecording)",
+        "contents": "%welcome.play%",
+        "when": "!betterLiveCoding.recording && betterLiveCoding.presentationAvailable"
+      },
+      {
+        "view": "betterLiveCoding.recordingView",
+        "contents": "%welcome.record%",
         "when": "!betterLiveCoding.recording"
       }
     ]
@@ -449,5 +454,6 @@
     "@vscode/vsce": "^3.2.0",
     "ajv": "^8.17.1",
     "typescript": "^5.6.3"
-  }
+  },
+  "l10n": "./l10n"
 }
