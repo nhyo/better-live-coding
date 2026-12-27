@@ -16,6 +16,7 @@ import { MANIFEST, Project, formatDiagnostic, loadProject, validateProject } fro
 import { PreviewState, statusText } from '../presentation/preview';
 import { NextResult, PresentationSession, SavedSession, SessionStore } from '../presentation/session';
 import { CONFIG_README, STARTER_PRESENTATION } from '../presentation/template';
+import { isInside } from '../utilities/paths';
 import { PreviewViewProvider } from './previewView';
 import { VscodeHost } from './vscodeHost';
 
@@ -271,6 +272,15 @@ export class Controller implements vscode.Disposable {
 
   async restartStep(): Promise<void> {
     if (!this.active || !this.session) return;
+    const files = await this.session.unexpectedFiles();
+    if (files.length > 0) {
+      const choice = await vscode.window.showWarningMessage(
+        'Restart the current step and discard the edits made since its checkpoint?',
+        { modal: true, detail: `Files that will be rewritten:\n${files.map((file) => `• ${file}`).join('\n')}` },
+        'Restart Step'
+      );
+      if (choice !== 'Restart Step' || !this.active || !this.session) return;
+    }
     const pending = this.session.restartStep();
     await this.setContext();
     const result = await pending;
@@ -419,7 +429,7 @@ export class Controller implements vscode.Disposable {
     if (!end) return;
     const root = folder.uri.fsPath;
     for (const target of [start, end]) {
-      if (path.relative(root, target.fsPath).startsWith('..')) {
+      if (!isInside(root, target.fsPath)) {
         vscode.window.showErrorMessage('Both directories must be inside the workspace folder.');
         return;
       }
@@ -428,7 +438,9 @@ export class Controller implements vscode.Disposable {
     const report = await generateCandidateFile(root, path.relative(root, start.fsPath), path.relative(root, end.fsPath), output);
     await vscode.window.showTextDocument(vscode.Uri.file(path.join(root, output)), { preview: false });
     vscode.window.showInformationMessage(
-      `${report.groups.length} candidate groups written. They are a draft: decide the semantic steps and teaching order yourself.`
+      `${report.groups.length} candidate groups written. They are a draft: decide the semantic steps and teaching order yourself.${
+        report.skipped ? ` Skipped ${report.skipped.length} binary or non-UTF-8 file(s).` : ''
+      }`
     );
   }
 

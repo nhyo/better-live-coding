@@ -199,8 +199,9 @@ After *Exit Presentation Mode* Enter behaves normally again. Clicking the status
   checkpoint matches; the extension proposes the last saved one and lists exactly which files it will rewrite.
 - Before each step the files are compared with the expected start checkpoint; unexpected edits are reported and you
   choose whether to restore.
-- **Skip** writes the complete end checkpoint of the running step. **Restart Current Step** rolls back to the step's
-  start and runs it again. **Restore Checkpoint** / **Restart from Initial Checkpoint** show the files to be changed
+- **Skip** writes the complete end checkpoint of the running step. **Restart Current Step** rolls back to the start of the
+  running step (or, when idle, of the step just played) and runs it again; it asks first if you edited declared files in
+  the meantime. **Restore Checkpoint** / **Restart from Initial Checkpoint** show the files to be changed
   first.
 - Only declared files (operation targets and `workspace.files`) are ever written. `.env*`, credentials, dependency
   folders and anything undeclared are never read or modified.
@@ -219,7 +220,7 @@ after, the current checkpoint, the outline and the shortcuts.
 `.better-live-coding/candidates.json`: created/deleted files and anchored insert/replace/delete operations, grouped by
 heuristic category (state/markup/style, function, import, endpoint, removal) and file. The result is explicitly a
 **draft** — it never turns each changed line into a step and never decides the teaching order. Merge candidates into
-semantic steps and order them yourself.
+semantic steps and order them yourself. Binary and non-UTF-8 files are skipped and listed under `skipped`.
 
 ## Examples
 

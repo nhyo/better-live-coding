@@ -32,6 +32,13 @@ async function main(): Promise<void> {
     copyTree(path.join(example, 'initial'), path.join(workspace, name, 'initial'));
     copyTree(path.join(example, 'final'), path.join(workspace, name, 'final'));
     copyTree(path.join(example, 'initial'), path.join(workspace, name, 'practice'));
+    // Files with a byte order mark: one that is edited and one that is deleted by the presentation.
+    for (const directory of ['initial', 'practice']) {
+      for (const file of ['src/main.ts', 'src/scratch.ts']) {
+        const target = path.join(workspace, name, directory, file);
+        fs.writeFileSync(target, `\uFEFF${fs.readFileSync(target, 'utf8')}`);
+      }
+    }
     // A secret that must never be read or modified.
     fs.writeFileSync(path.join(workspace, name, 'practice', '.env.local'), 'API_TOKEN=never-read-me\n');
     const config = path.join(workspace, name, '.better-live-coding', 'presentation.json');

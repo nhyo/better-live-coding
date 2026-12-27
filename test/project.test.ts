@@ -1,11 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { loadProject, validateProject } from '../src/presentation/project';
 import { generateCandidates } from '../src/presentation/candidates';
-import { readDirectoryFileSet } from '../src/checkpoints/generate';
+import { generateCandidateFile, readDirectoryFileSet } from '../src/checkpoints/generate';
 import { applyOperation, FileSet } from '../src/engine/operations';
 import { renderPreviewHtml, statusText } from '../src/presentation/preview';
+import { isInside } from '../src/utilities/paths';
 import { flattenSteps } from '../src/config/types';
 import { PAGE_START, ROOT, SERVER_START, nonLinearPresentation, tempDir, writeTree } from './helpers';
 
@@ -92,8 +94,8 @@ test('a config that references .env.local is rejected before anything is read', 
 for (const name of examples) {
   test(`candidate diff for ${name} reproduces the final files, grouped, never one step per line`, async () => {
     const base = path.join(ROOT, 'examples', name);
-    const start = await readDirectoryFileSet(path.join(base, 'initial'));
-    const end = await readDirectoryFileSet(path.join(base, 'final'));
+    const { files: start } = await readDirectoryFileSet(path.join(base, 'initial'));
+    const { files: end } = await readDirectoryFileSet(path.join(base, 'final'));
     const report = generateCandidates(start, end, { start: 'initial', end: 'final' });
     assert.match(report.note, /DRAFT/);
     let files: FileSet = { ...start };
@@ -129,4 +131,51 @@ test('preview shows Stage x · Step y/z and escapes HTML', () => {
   assert.ok(html.includes('server.ts'));
   assert.ok(html.includes("default-src 'none'"));
   assert.ok(!/<script/i.test(html), 'preview is static, without scripts');
+});
+
+test('candidate generation skips binary and non-UTF-8 files and lists them', async () => {
+  const root = tempDir();
+  writeTree(root, { 'a/app.ts': 'one\n', 'a/data.bin': 'text\n', 'b/app.ts': 'one\ntwo\n' });
+  fs.copyFileSync(path.join(ROOT, 'media', 'icon.png'), path.join(root, 'b', 'logo.png'));
+  fs.writeFileSync(path.join(root, 'b', 'data.bin'), Buffer.from([0xff, 0xfe, 0x41]));
+  const report = await generateCandidateFile(root, 'a', 'b', 'candidates.json');
+  assert.deepEqual(report.skipped, ['data.bin', 'logo.png']);
+  assert.deepEqual([...new Set(report.groups.flatMap((group) => group.files))], ['app.ts']);
+});
+
+test('candidate generation refuses directories outside the workspace', async () => {
+  const root = tempDir();
+  const outside = tempDir();
+  writeTree(root, { 'a/app.ts': 'one\n' });
+  await assert.rejects(generateCandidateFile(root, 'a', path.relative(root, outside), 'candidates.json'), /outside the workspace/);
+  await assert.rejects(generateCandidateFile(root, 'a', outside, 'candidates.json'), /outside the workspace/);
+  // Another Windows drive: path.relative() returns an absolute path there, not one starting with "..".
+  assert.equal(isInside('E:\\project', 'C:\\secret'), false);
+  assert.ok(!fs.existsSync(path.join(root, 'candidates.json')));
+});
+
+test('different spellings of one path share one file state', async () => {
+  const root = tempDir();
+  const insert = (id: string, file: string, after: string, text: string) => ({
+    id,
+    title: id,
+    operations: [{ type: 'insertAfter', file, anchor: { text: after }, text }]
+  });
+  const definition = {
+    version: 1,
+    title: 'Paths',
+    workspace: { files: ['./src//a.ts'] },
+    chapters: [
+      {
+        id: 'c',
+        title: 'c',
+        steps: [insert('s1', './src/a.ts', 'one\n', 'two\n'), insert('s2', 'src\\a.ts', 'two\n', 'three\n'), insert('s3', 'src/a.ts', 'three\n', 'four\n')]
+      }
+    ]
+  };
+  writeTree(root, { 'src/a.ts': 'one\n', '.better-live-coding/presentation.json': JSON.stringify(definition) });
+  const { project, diagnostics } = await loadProject(root);
+  assert.deepEqual(diagnostics.filter((item) => item.severity === 'error'), []);
+  assert.deepEqual(project?.checkpoints?.files, ['src/a.ts']);
+  assert.equal(project?.checkpoints?.states.at(-1)?.['src/a.ts'], 'one\ntwo\nthree\nfour\n');
 });

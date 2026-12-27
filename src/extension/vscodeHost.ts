@@ -10,11 +10,13 @@ import { ScrollPolicy } from '../config/types';
 import { EditorHost } from '../engine/host';
 import { EditSuppressor } from '../engine/suppressor';
 import { resolveInside } from '../checkpoints/fileStore';
-import { Eol, Position } from '../utilities/text';
+import { BOM, Eol, Position } from '../utilities/text';
 import { isInside } from '../utilities/paths';
 
 export class VscodeHost implements EditorHost {
   readonly suppressor = new EditSuppressor();
+  /** Files deleted by the presentation that had a byte order mark, so a restore can put it back. */
+  private readonly deletedWithBom = new Set<string>();
 
   constructor(
     private readonly root: string,
@@ -136,7 +138,10 @@ export class VscodeHost implements EditorHost {
     const document = this.document(uri);
     if (!document) {
       await fs.mkdir(path.dirname(uri.fsPath), { recursive: true });
-      await this.suppressor.run(file, () => fs.writeFile(uri.fsPath, text, 'utf8'));
+      // Open documents keep their encoding on save; files written directly need their BOM back.
+      const bom = this.deletedWithBom.has(file) || (await hasBom(uri.fsPath));
+      await this.suppressor.run(file, () => fs.writeFile(uri.fsPath, bom && !text.startsWith(BOM) ? BOM + text : text, 'utf8'));
+      this.deletedWithBom.delete(file);
       return;
     }
     const wanted = /\r\n/.test(text) ? vscode.EndOfLine.CRLF : /\n/.test(text) ? vscode.EndOfLine.LF : document.eol;
@@ -171,6 +176,7 @@ export class VscodeHost implements EditorHost {
         await vscode.window.showTextDocument(document, { preview: false });
         await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor');
       }
+      if (await hasBom(uri.fsPath)) this.deletedWithBom.add(file);
       await fs.rm(uri.fsPath, { force: true });
     });
   }
@@ -223,6 +229,15 @@ async function safeCommand(command: string): Promise<void> {
     await vscode.commands.executeCommand(command);
   } catch {
     // Command not available for this editor/language; effects are optional.
+  }
+}
+
+async function hasBom(target: string): Promise<boolean> {
+  try {
+    return (await fs.readFile(target, 'utf8')).startsWith(BOM);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
+    throw error;
   }
 }
 

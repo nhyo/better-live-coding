@@ -21,8 +21,14 @@ export interface Range {
   end: Position;
 }
 
+export const BOM = '\uFEFF';
+
+/**
+ * Normalizes text for the engine: LF line endings and no byte order mark.
+ * Editors hide the BOM while files on disk keep it; hosts preserve it on write.
+ */
 export function normalizeEol(text: string): string {
-  return text.replace(/\r\n?/g, '\n');
+  return (text.startsWith(BOM) ? text.slice(BOM.length) : text).replace(/\r\n?/g, '\n');
 }
 
 /** Detects the dominant line ending of a document. Defaults to LF. */
