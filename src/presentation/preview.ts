@@ -15,6 +15,8 @@ export interface PreviewState {
   running: boolean;
   paused: boolean;
   checkpointLabel: string;
+  /** Files with edits of the presenter that the next steps keep. */
+  improvised?: string[];
 }
 
 export function statusText(steps: FlatStep[], completedSteps: number): string {
@@ -59,6 +61,7 @@ table{border-collapse:collapse}td{padding:1px 8px 1px 0;vertical-align:top}kbd{b
   parts.push(`<h1>${escapeHtml(presentation.title)}</h1>`);
   parts.push(`<p><span class="badge">${escapeHtml(statusText(steps, completedSteps))}</span> <span class="muted">${escapeHtml(mode)}</span></p>`);
   parts.push(`<p class="muted">${escapeHtml(state.checkpointLabel)}</p>`);
+  if (state.improvised?.length) parts.push(`<p>✎ ${escapeHtml(t('Your edits are kept: {0}', state.improvised.join(', ')))}</p>`);
   if (current) {
     parts.push(`<h2>${escapeHtml(state.running ? t('Current step') : t('Next step (Enter)'))}</h2>`);
     parts.push(`<table>

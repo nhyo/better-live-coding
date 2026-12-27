@@ -27,6 +27,7 @@ It is technology-independent: no framework or file layout is built into the exte
 - **Native VS Code effects** – IntelliSense after `request.`, parameter hints after `handleUpload(`, selections before
   replacements, auto-scroll, cursor placement; widgets close before typing continues.
 - **Non-linear order** – write the button before its handler, jump to the backend and come back.
+- **Improvise** – change the code between two steps; the remaining steps continue on top of your edits.
 - **Checkpoints** – initial state plus one checkpoint per step, recognised after a crash or reload; Skip, Restart and
   Restore write only declared files.
 - **Validation** – schema rules, unique ids, path safety, anchor existence and uniqueness, a full dry run of every step
@@ -225,6 +226,20 @@ Disable with `betterLiveCoding.editorEffects: false` or `"effects": { "auto": fa
 in the suggest widget, rename box or find widget. While a step runs, further Enter presses are swallowed and ignored.
 After *Exit Presentation Mode* Enter behaves normally again. Clicking the status bar item also runs the next step.
 
+## Improvise
+
+Someone asks "what if you wrote it like this?" – just change the code between two steps, then press **Enter**. The
+remaining steps are placed into your version of the files:
+
+- Edits anywhere else in a file are kept, even if they move the code that the next step works on.
+- Code of the next step that you already typed exactly as scripted is not typed again.
+- If you and the next step changed the same place, a dialog shows both versions: *Keep Mine* leaves out that part of the
+  step, *Use the Script* replaces that part of your edit.
+
+The merge is textual: it does not check that the result still compiles, for example after you rename a variable that later
+steps use. Edit between steps, not while a step is typing or paused; that stops the step. To drop your edits, use *Restore
+Checkpoint*. Only files the presentation declares take part; other files are never touched.
+
 ## Checkpoints and recovery
 
 - **Checkpoint 0** is the initial state (from `workspace.initialDirectory` or
@@ -232,11 +247,11 @@ After *Exit Presentation Mode* Enter behaves normally again. Clicking the status
 - `checkpoints/manifest.json` stores SHA-256 hashes (line endings normalised) of every checkpoint.
 - On start, the current files are matched against all checkpoints. After a crash or *Reload Window* mid-step, no
   checkpoint matches; the extension proposes the last saved one and lists exactly which files it will rewrite.
-- Before each step the files are compared with the expected start checkpoint; unexpected edits are reported and you
-  choose whether to restore.
+- Before each step the files are compared with the expected start checkpoint; if you edited them, the step is
+  [adapted to your edits](#improvise).
 - **Skip** writes the complete end checkpoint of the running step. **Restart Current Step** rolls back to the start of the
   running step (or, when idle, of the step just played) and runs it again; it asks first if you edited declared files in
-  the meantime. **Restore Checkpoint** / **Restart from Initial Checkpoint** show the files to be changed
+  the meantime; edits from before that step are kept. **Restore Checkpoint** / **Restart from Initial Checkpoint** show the files to be changed
   first.
 - Only declared files (operation targets and `workspace.files`) are ever written. `.env*`, credentials, dependency
   folders and anything undeclared are never modified.
@@ -271,7 +286,8 @@ suggest/rename/find widget is open. Click into the editor or the status bar item
 **"Anchor is not unique".** Extend the anchor text, add `"line"`, or use a regex. The engine refuses to guess.
 
 **"The presentation files do not match any checkpoint".** Someone edited a declared file, or a step was interrupted.
-Accept the proposed restore (the dialog lists every file it rewrites) or use *Restore Checkpoint*.
+Accept the proposed restore (the dialog lists every file it rewrites), or choose *Keep My Edits* if you improvised between
+two steps.
 
 **Can I keep the timing but make it faster?** Lower the `betterLiveCoding.*` delays; the rhythm stays deterministic.
 

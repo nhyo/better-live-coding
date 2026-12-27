@@ -18,6 +18,7 @@ import { RunOutcome, StepRunner } from '../engine/runner';
 import { StepStateMachine } from '../engine/stateMachine';
 import { applyEol, normalizeEol } from '../utilities/text';
 import { t } from '../utilities/l10n';
+import { Conflict, Resolution, adaptStep } from './improvise';
 
 export interface SavedSession {
   presentationHash: string;
@@ -34,7 +35,8 @@ export interface SessionStore {
 export type NextResult =
   | { status: 'ignored'; reason: 'running' | 'inactive' }
   | { status: 'finished' }
-  | { status: 'unexpected-changes'; checkpoint: number; files: string[] }
+  /** The presenter's edits overlap the step. Nothing was changed; call `next` again with a resolution. */
+  | { status: 'conflict'; step: FlatStep; checkpoint: number; conflicts: Conflict[] }
   | { status: RunOutcome; step: FlatStep; checkpoint: number }
   | { status: 'error'; step: FlatStep; checkpoint: number; message: string; files: string[] };
 
@@ -52,8 +54,10 @@ export class PresentationSession {
   readonly machine: StepStateMachine;
   readonly presentationHash: string;
   private currentRun: Promise<NextResult> | undefined;
-  /** Index of the step played last; undefined after a restore, when the upcoming step is the current one. */
-  private lastStep: number | undefined;
+  /** The step played last, with the real files around it; undefined after a restore, when the upcoming step is the current one. */
+  private lastRun: { index: number; start: FileSet; end?: FileSet } | undefined;
+  /** Files that carry edits of the presenter, as of the last step. */
+  private improvisedFiles: string[] = [];
   private readonly externalChanges = new Set<string>();
 
   constructor(private readonly options: SessionOptions) {
@@ -73,8 +77,9 @@ export class PresentationSession {
   get running(): boolean {
     return this.machine.running;
   }
-  get externallyChanged(): string[] {
-    return [...this.externalChanges];
+  /** Files whose content differs from the script because the presenter improvised. */
+  get improvised(): string[] {
+    return [...new Set([...this.improvisedFiles, ...this.externalChanges])].sort();
   }
 
   async readActual(): Promise<FileSet> {
@@ -101,24 +106,24 @@ export class PresentationSession {
 
   /**
    * Runs the next semantic step. A second call while a step runs is ignored
-   * synchronously (double Enter protection).
+   * synchronously (double Enter protection). Edits the presenter made since the
+   * last step are kept: the step is adapted to them.
    */
-  next(): Promise<NextResult> {
+  next(resolution?: Resolution): Promise<NextResult> {
     if (!this.machine.beginNext()) {
       if (this.machine.running) return Promise.resolve({ status: 'ignored', reason: 'running' });
       return Promise.resolve({ status: 'finished' });
     }
-    this.currentRun = this.runCurrent().finally(() => {
+    this.currentRun = this.runCurrent(resolution).finally(() => {
       this.currentRun = undefined;
     });
     return this.currentRun;
   }
 
-  private async runCurrent(): Promise<NextResult> {
+  private async runCurrent(resolution?: Resolution): Promise<NextResult> {
     const index = this.machine.completedSteps;
     const flat = this.steps[index];
-    const start = this.checkpoints.states[index];
-    const expectedEnd = this.checkpoints.states[index + 1];
+    const scripted = this.checkpoints.states[index];
 
     const runner = new StepRunner(this.options.host, this.options.clock, this.machine, this.options.settings, {
       seed: this.options.presentation.humanMode?.seed ?? this.options.presentation.title,
@@ -127,24 +132,32 @@ export class PresentationSession {
 
     // Everything that can fail stays inside this block so the machine never remains "running".
     try {
-      const actual = await this.readActual();
-      if (!sameState(actual, start, this.checkpoints.files)) {
-        this.machine.cancel();
-        return { status: 'unexpected-changes', checkpoint: index, files: changedFiles(actual, start, this.checkpoints.files) };
+      const start = await this.readActual();
+      let playing = flat;
+      let expectedEnd = this.checkpoints.states[index + 1];
+      if (!sameState(start, scripted, this.checkpoints.files)) {
+        const adapted = adaptStep(flat.step, scripted, start, resolution);
+        if (adapted.conflicts.length > 0 && !resolution) {
+          this.machine.cancel();
+          return { status: 'conflict', step: flat, checkpoint: index, conflicts: adapted.conflicts };
+        }
+        playing = { ...flat, step: adapted.step };
+        expectedEnd = adapted.end;
       }
       this.externalChanges.clear();
+      this.improvisedFiles = changedFiles(start, scripted, this.checkpoints.files);
       await this.persist(true);
-      this.lastStep = index;
+      this.lastRun = { index, start };
 
-      const { outcome } = await runner.run(flat, start);
+      const { outcome } = await runner.run(playing, start);
       if (outcome === 'aborted') {
-        await this.writeCheckpoint(index);
+        await this.writeState(start, `Start of step ${index + 1}`);
         this.machine.cancel();
         await this.persist(false);
         return { status: 'aborted', step: flat, checkpoint: index };
       }
       if (outcome === 'skipped') {
-        await this.writeCheckpoint(index + 1);
+        await this.writeState(expectedEnd, `End of step ${index + 1}`);
       }
       const after = await this.readActual();
       if (!sameState(after, expectedEnd, this.checkpoints.files)) {
@@ -159,6 +172,8 @@ export class PresentationSession {
           files
         };
       }
+      this.lastRun.end = expectedEnd;
+      this.improvisedFiles = changedFiles(expectedEnd, this.checkpoints.states[index + 1], this.checkpoints.files);
       this.machine.complete();
       await this.persist(false);
       return { status: outcome, step: flat, checkpoint: this.machine.completedSteps };
@@ -187,19 +202,33 @@ export class PresentationSession {
     await this.currentRun;
   }
 
-  /** Files that differ from the current checkpoint while no step is running, i.e. edits a restart would discard. */
+  /** Files edited since the step played last (or since the restored checkpoint), i.e. edits a restart would discard. */
   async unexpectedFiles(): Promise<string[]> {
-    return this.machine.running ? [] : this.filesChangedBy(this.machine.completedSteps);
+    if (this.machine.running) return [];
+    const expected = this.lastRun ? (this.lastRun.end ?? this.lastRun.start) : this.checkpoints.states[this.machine.completedSteps];
+    return changedFiles(await this.readActual(), expected, this.checkpoints.files);
+  }
+
+  /** Undoes a step that failed; does nothing when it failed before changing a file. Edits made before it are kept. */
+  async rollBack(): Promise<void> {
+    if (this.lastRun?.index === this.machine.completedSteps) await this.writeState(this.lastRun.start, `Start of step ${this.lastRun.index + 1}`);
   }
 
   /**
    * Restarts the current step: the running one, otherwise the one played last,
    * otherwise (nothing played since start or restore) the upcoming one.
+   * Edits made before that step are kept.
    */
   async restartStep(): Promise<NextResult> {
     await this.interrupt('restart step');
-    const index = Math.min(this.lastStep ?? this.machine.completedSteps, this.steps.length - 1);
-    await this.restore(index);
+    if (this.lastRun) {
+      const { index, start } = this.lastRun;
+      await this.writeState(start, `Start of step ${index + 1}`);
+      this.machine.restore(index);
+      this.externalChanges.clear();
+    } else {
+      await this.restore(Math.min(this.machine.completedSteps, this.steps.length - 1));
+    }
     return this.next();
   }
 
@@ -207,9 +236,10 @@ export class PresentationSession {
   async restore(index: number): Promise<string[]> {
     if (index < 0 || index >= this.checkpoints.states.length) throw new RangeError(t('Checkpoint {0} does not exist.', index));
     await this.interrupt('restore checkpoint');
-    const changed = await this.writeCheckpoint(index);
+    const changed = await this.writeState(this.checkpoints.states[index], `Checkpoint ${index}`);
     this.machine.restore(index);
-    this.lastStep = undefined;
+    this.lastRun = undefined;
+    this.improvisedFiles = [];
     this.externalChanges.clear();
     await this.persist(false);
     return changed;
@@ -224,9 +254,8 @@ export class PresentationSession {
     if (this.checkpoints.files.includes(file)) this.externalChanges.add(file);
   }
 
-  /** Writes only declared files whose content differs from the checkpoint. */
-  async writeCheckpoint(index: number): Promise<string[]> {
-    const target = this.checkpoints.states[index];
+  /** Writes only declared files whose content differs from the target state. */
+  private async writeState(target: FileSet, label: string): Promise<string[]> {
     const host = this.options.host;
     const changed: string[] = [];
     for (const file of this.checkpoints.files) {
@@ -244,7 +273,7 @@ export class PresentationSession {
       await host.saveWithoutFormatting(file);
       changed.push(file);
     }
-    if (changed.length > 0) host.log(`Checkpoint ${index} written: ${changed.join(', ')}`);
+    if (changed.length > 0) host.log(`${label} written: ${changed.join(', ')}`);
     return changed;
   }
 

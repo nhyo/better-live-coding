@@ -123,18 +123,95 @@ test('restore writes only declared files and never touches others', async () => 
   assert.deepEqual(await session.filesChangedBy(0), []);
 });
 
-test('unexpected modifications are detected before the next step', async () => {
-  const { session, host } = makeSession(nonLinearPresentation(), startFiles());
+/** The presenter changes an open or closed file; returns the new text. */
+function replaceText(host: MemoryHost, file: string, change: (text: string) => string): string {
+  const document = host.documents.get(file);
+  const text = change(document?.raw ?? host.disk.get(file)!);
+  if (document) document.raw = text;
+  else host.disk.set(file, text);
+  return text;
+}
+
+test('edits made between steps are kept by every following step', async () => {
+  const { session, host, checkpoints } = makeSession(nonLinearPresentation(), startFiles());
   await session.next();
+  const retries = (text: string) => text.replace("let error = '';", "let error = '';\n  let retries = 3;");
+  replaceText(host, 'page.html', retries);
   host.externalEdit('server.ts', '// typed by hand\n');
-  const result = await session.next();
-  assert.equal(result.status, 'unexpected-changes');
-  if (result.status === 'unexpected-changes') {
-    assert.deepEqual(result.files, ['server.ts']);
-    assert.equal(result.checkpoint, 1);
-  }
-  assert.equal(session.machine.completedSteps, 1);
-  await session.restore(1);
+  while (session.nextStep) assert.equal((await session.next()).status, 'completed');
+  assert.equal(host.diskText('page.html'), retries(checkpoints.states[5]['page.html']!));
+  assert.equal(host.diskText('server.ts'), '// typed by hand\n' + checkpoints.states[5]['server.ts']);
+  assert.deepEqual(session.improvised, ['page.html', 'server.ts']);
+  await session.restore(5);
+  assert.deepEqual(session.improvised, []);
+});
+
+test('an overlapping edit changes nothing until the presenter decides', async () => {
+  const run = async (resolution: 'mine' | 'script') => {
+    const { session, host, checkpoints } = makeSession(nonLinearPresentation(), startFiles());
+    await session.next();
+    const edited = replaceText(host, 'page.html', (text) => text.replace('  <!-- ui -->', '  <my-button />'));
+    const result = await session.next();
+    assert.ok(result.status === 'conflict');
+    assert.deepEqual(result.conflicts.map((item) => item.file), ['page.html']);
+    assert.match(result.conflicts[0].mine!, /my-button/);
+    assert.match(result.conflicts[0].script!, /upload\(\)/);
+    assert.equal(host.documents.get('page.html')?.raw ?? host.disk.get('page.html'), edited);
+    assert.equal(session.running, false);
+    assert.equal((await session.next(resolution)).status, 'completed');
+    assert.equal(session.machine.completedSteps, 2);
+    return { text: await host.readFile('page.html'), edited, scripted: checkpoints.states[2]['page.html'] };
+  };
+  const mine = await run('mine');
+  assert.equal(mine.text, mine.edited);
+  const script = await run('script');
+  assert.equal(script.text, script.scripted);
+});
+
+test('restart, skip and an interrupted step keep earlier edits', async () => {
+  const { session, host, checkpoints } = makeSession(nonLinearPresentation(), startFiles());
+  await session.next();
+  const note = (text: string) => text.replace('<main>', '<main class="mine">');
+  replaceText(host, 'page.html', note);
+  assert.equal((await session.next()).status, 'completed');
+  assert.deepEqual(await session.unexpectedFiles(), []);
+  assert.equal((await session.restartStep()).status, 'completed');
+  assert.equal(host.diskText('page.html'), note(checkpoints.states[2]['page.html']!));
+
+  let inserts = 0;
+  host.beforeInsert = () => {
+    inserts += 1;
+    if (inserts === 3) session.skip();
+  };
+  assert.equal((await session.next()).status, 'skipped');
+  assert.equal(host.diskText('page.html'), note(checkpoints.states[3]['page.html']!));
+
+  await session.next();
+  inserts = 0;
+  let stopped: Promise<void> | undefined;
+  host.beforeInsert = () => {
+    inserts += 1;
+    if (inserts === 3) stopped = session.interrupt('test');
+  };
+  assert.equal((await session.next()).status, 'aborted');
+  await stopped;
+  assert.equal(host.diskText('page.html'), note(checkpoints.states[4]['page.html']!));
+});
+
+test('undoing a failed step keeps the edits made before it', async () => {
+  const { session, host } = makeSession(nonLinearPresentation(), startFiles());
+  for (let index = 0; index < 3; index += 1) await session.next();
+  const edited = '// by hand\n' + SERVER_START;
+  host.externalEdit('server.ts', '// by hand\n');
+  let inserts = 0;
+  host.beforeInsert = () => {
+    inserts += 1;
+    if (inserts === 2) host.externalEdit('server.ts', 'x');
+  };
+  assert.equal((await session.next()).status, 'error');
+  host.beforeInsert = undefined;
+  await session.rollBack();
+  assert.equal(host.diskText('server.ts'), edited);
   assert.equal((await session.next()).status, 'completed');
 });
 

@@ -18,6 +18,8 @@ a person before presenting:
       files.
 - [ ] Recording: the title prompts, *Finish Recording* › *Play from the Beginning* and the discard confirmation work;
       after *Reload Window* the status bar and the Recording panel show the recording again.
+- [ ] Improvise: change the line that the next step edits and press Enter; the dialog shows both versions, and *Keep Mine*
+      and *Use the Script* do what they say. After *Reload Window*, *Keep My Edits* continues with your edits.
 - [ ] With the Chinese language pack installed, commands, panels and prompts are Chinese; the play buttons appear in the
       Recording panel after finishing.
 - [ ] `Ctrl+Alt+P/S/R/Q` do not collide with your other keybindings.

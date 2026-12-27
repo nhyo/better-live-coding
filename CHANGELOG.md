@@ -5,6 +5,21 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Improvisation: edit the presented files between two steps and press Enter. The next steps are adapted to your edits
+  instead of asking to discard them. When an edit and a step change the same place, you choose which version stays.
+- *Start Presentation Mode* offers *Keep My Edits* after a window reload.
+
+### Changed
+
+- *Restart Current Step*, *Skip* and undoing a failed step keep the edits you made before that step.
+
+### Fixed
+
+- A step reports an error when VS Code cannot save the file, instead of continuing with unsaved text.
+- Replaying a step that creates a file right after a restore no longer stops because VS Code still shows the deleted text.
+
 ## [1.2.0] - 2026-12-26
 
 ### Added
