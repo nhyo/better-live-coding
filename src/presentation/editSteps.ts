@@ -9,12 +9,12 @@ import { CheckpointSet } from '../checkpoints/checkpoints';
 import { exists } from '../checkpoints/fileStore';
 import { generateCheckpointFiles } from '../checkpoints/generate';
 import { CONFIG_FILE, parsePresentation, validatePresentationObject } from '../config/load';
-import { Presentation, Step } from '../config/types';
-import { FileSet, applyStep } from '../engine/operations';
+import { Operation, Presentation, Step } from '../config/types';
+import { FileSet, applyOperation, applyPlan, applyStep, planOperation } from '../engine/operations';
 import { isInside } from '../utilities/paths';
 import { t } from '../utilities/l10n';
 import { normalizeEol } from '../utilities/text';
-import { Resolution } from './improvise';
+import { Resolution, adaptStep } from './improvise';
 import { MANIFEST, loadProject } from './project';
 import { Revision, reviseStep } from './reviseStep';
 
@@ -25,6 +25,8 @@ export type StepEdit =
   | { kind: 'objective'; step: number; objective: string }
   /** Joins the step with the one after it in the same chapter. */
   | { kind: 'merge'; step: number }
+  /** The chosen operations stay in the step, in their order; the others become the next step. */
+  | { kind: 'split'; step: number; first: number[]; title: string }
   | { kind: 'chapterTitle'; step: number; title: string }
   /** The step becomes the first one of a new chapter. */
   | { kind: 'splitChapter'; step: number; title: string }
@@ -54,17 +56,20 @@ export function locateStep(presentation: Presentation, index: number): StepPosit
 /** Edits that make sense for a step. */
 export function availableEdits(presentation: Presentation, index: number): StepEdit['kind'][] {
   const at = locateStep(presentation, index);
-  const last = at.step === presentation.chapters[at.chapter].steps.length - 1;
+  const { steps } = presentation.chapters[at.chapter];
+  const last = at.step === steps.length - 1;
   return [
     'title',
     'objective',
     ...(last ? [] : (['merge'] as const)),
+    ...(steps[at.step].operations.length > 1 ? (['split'] as const) : []),
     ...(at.step === 0 ? (['chapterTitle'] as const) : (['splitChapter'] as const)),
     ...(at.step === 0 && at.chapter > 0 ? (['joinChapter'] as const) : [])
   ];
 }
 
-export function editPresentation(presentation: Presentation, edit: StepEdit): Presentation {
+/** Splitting a step needs the files before it (`start`). */
+export function editPresentation(presentation: Presentation, edit: StepEdit, start?: FileSet): Presentation {
   const result = structuredClone(presentation);
   const at = locateStep(result, edit.step);
   if (!availableEdits(result, edit.step).includes(edit.kind)) throw new Error(t('This change is not possible for step {0}.', edit.step + 1));
@@ -81,6 +86,17 @@ export function editPresentation(presentation: Presentation, edit: StepEdit): Pr
     case 'merge':
       chapter.steps.splice(at.step, 2, mergeSteps(step, chapter.steps[at.step + 1]));
       break;
+    case 'split': {
+      if (!start) throw new Error('The files before the step are missing.');
+      const used = new Set(result.chapters.flatMap((item) => item.steps.map(({ id }) => id)));
+      let number = 2;
+      while (used.has(`${step.id}-${number}`)) number += 1;
+      const [first, second] = splitOperations(step, edit.first, start);
+      const { objective: _objective, thinking: _thinking, ...rest } = step;
+      step.operations = first;
+      chapter.steps.splice(at.step + 1, 0, { ...rest, id: `${step.id}-${number}`, title: edit.title.trim(), operations: second });
+      break;
+    }
     case 'chapterTitle':
       chapter.title = edit.title.trim();
       break;
@@ -109,6 +125,67 @@ function mergeSteps(first: Step, second: Step): Step {
   return { ...rest, ...(objective ? { objective } : {}), operations };
 }
 
+export interface OperationSummary {
+  file: string;
+  kind: 'create' | 'delete' | 'add' | 'change' | 'remove' | 'show';
+  /** First written (or removed) line that is not blank. */
+  line: string;
+}
+
+/** What each operation of a step does, for a list. `start` = the files before the step. */
+export function summarizeOperations(step: Step, start: FileSet): OperationSummary[] {
+  const firstLine = (text: string) => text.split('\n').map((line) => line.trim()).find(Boolean) ?? '';
+  let state = start;
+  return step.operations.map((operation, index) => {
+    const plan = planOperation(state, operation, index);
+    state = applyPlan(state, plan);
+    const { file } = operation;
+    if (plan.kind === 'createFile') return { file, kind: 'create', line: firstLine(plan.insertText) };
+    if (plan.kind === 'deleteFile') return { file, kind: 'delete', line: '' };
+    if (plan.kind === 'replaceFile') return { file, kind: 'change', line: firstLine(plan.after) };
+    if (plan.kind !== 'edit') return { file, kind: 'show', line: '' };
+    if (plan.insertText === '') return { file, kind: 'remove', line: firstLine(plan.before.slice(plan.deleteStart, plan.deleteEnd)) };
+    return { file, kind: plan.deleteEnd > plan.deleteStart ? 'change' : 'add', line: firstLine(plan.insertText) };
+  });
+}
+
+/**
+ * Divides the operations of a step. An operation that moves ahead of others is placed anew,
+ * because its position was written for a file that already contained them.
+ */
+function splitOperations(step: Step, chosen: number[], start: FileSet): [Operation[], Operation[]] {
+  const first = step.operations.map((_, index) => index).filter((index) => chosen.includes(index));
+  const second = step.operations.map((_, index) => index).filter((index) => !chosen.includes(index));
+  if (first.length === 0 || second.length === 0) throw new Error(t('Leave at least one change in each of the two steps.'));
+  const scripted: FileSet[] = [start];
+  step.operations.forEach((operation, index) => scripted.push(applyOperation(scripted[index], operation, index)));
+  let state = start;
+  const place = (index: number): Operation[] => {
+    const operation = step.operations[index];
+    const depends = () => new Error(t('These changes cannot be separated: change {0} in {1} builds on another one.', index + 1, operation.file));
+    let adapted;
+    try {
+      adapted = adaptStep({ ...step, operations: [operation] }, scripted[index], state);
+    } catch {
+      throw depends();
+    }
+    // Nothing left to do means that the change only makes sense after the other one.
+    if (adapted.conflicts.length > 0 || adapted.step.operations.length === 0) throw depends();
+    state = adapted.end;
+    return adapted.step.operations.map((item) => {
+      if (item === operation) return item;
+      const { label: _label, ...rest } = item;
+      const text = typeof rest.text === 'string' && rest.text.includes('\n') ? rest.text.split('\n') : rest.text;
+      return { ...rest, ...(text === undefined ? {} : { text }), ...(operation.label ? { label: operation.label } : {}) };
+    });
+  };
+  const result: [Operation[], Operation[]] = [first.flatMap(place), second.flatMap(place)];
+  const end = scripted[scripted.length - 1];
+  const wrong = Object.keys(end).find((file) => (state[file] ?? null) !== (end[file] ?? null));
+  if (wrong) throw new Error(t('These changes cannot be separated: the result in {0} would be different.', wrong));
+  return result;
+}
+
 /** Applies an edit to the presentation file and refreshes its checkpoint manifest. */
 export async function editPresentationFile(root: string, edit: StepEdit, configFile = CONFIG_FILE): Promise<FileChange> {
   const target = path.resolve(root, configFile);
@@ -116,11 +193,11 @@ export async function editPresentationFile(root: string, edit: StepEdit, configF
   const source = await fs.readFile(target, 'utf8');
   const { presentation, diagnostics } = parsePresentation(source);
   if (!presentation) throw new Error(diagnostics.find((item) => item.severity === 'error')?.message ?? t('unknown error'));
-  const edited = editPresentation(presentation, edit);
+  const { project } = await loadProject(root, { configFile });
+  const edited = editPresentation(presentation, edit, project?.checkpoints?.states[edit.step]);
   const failure = validatePresentationObject(edited).diagnostics.find((item) => item.severity === 'error');
   if (failure) throw new Error(failure.message);
 
-  const { project } = await loadProject(root, { configFile });
   if (project?.checkpoints) {
     const { files, states } = project.checkpoints;
     let state: FileSet = states[0];

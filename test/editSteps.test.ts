@@ -2,10 +2,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { buildCheckpoints } from '../src/checkpoints/checkpoints';
 import { copyTree } from '../src/checkpoints/fileStore';
 import { Presentation } from '../src/config/types';
-import { StepEdit, availableEdits, editPresentation, editPresentationFile, locateStep, undoPresentationEdit } from '../src/presentation/editSteps';
+import { StepEdit, availableEdits, editPresentation, editPresentationFile, locateStep, summarizeOperations, undoPresentationEdit } from '../src/presentation/editSteps';
 import { loadProject, validateProject } from '../src/presentation/project';
+import { buildRecording, recordedFile } from '../src/presentation/recording';
 import { ROOT, nonLinearPresentation, tempDir } from './helpers';
 
 const outline = (presentation: Presentation) => presentation.chapters.map((chapter) => [chapter.title, ...chapter.steps.map((step) => step.title)]);
@@ -93,4 +95,60 @@ test('an edit is undone byte for byte, but never over a later change', async () 
   assert.ok(!(await validateProject(root)).diagnostics.some((item) => /manifest/.test(item.message)), 'the manifest was refreshed');
   await assert.rejects(undoPresentationEdit(root, change), /in the meantime/);
   assert.equal(fs.readFileSync(file, 'utf8'), source);
+});
+
+/** One recorded step that turns `a.ts` from one version into the other. */
+function oneStep(before: string, after: string) {
+  const recording = { version: 1 as const, workingDirectory: '.', exclude: [], initial: { 'a.ts': recordedFile(before) }, steps: [{ title: 'All', changes: { 'a.ts': recordedFile(after) } }] };
+  const { presentation } = buildRecording(recording, 'T');
+  return { presentation, states: (changed: Presentation) => buildCheckpoints(changed, { 'a.ts': before }, {}).states.map((state) => state['a.ts']) };
+}
+
+test('a step is split, also so that a later change comes first', () => {
+  const { presentation, states } = oneStep('a\n\nb\n\nc\n', 'one\na\n\nb\ntwo\n\nthree\nc\n');
+  assert.equal(presentation.chapters[0].steps[0].operations.length, 3);
+  assert.deepEqual(summarizeOperations(presentation.chapters[0].steps[0], { 'a.ts': 'a\n\nb\n\nc\n' }).map((item) => [item.kind, item.line]), [['add', 'one'], ['add', 'two'], ['add', 'three']]);
+  Object.assign(presentation.chapters[0].steps[0], { objective: 'Everything', pace: 'slow' });
+  const split = (first: number[]) => editPresentation(presentation, { kind: 'split', step: 0, first, title: ' Rest ' }, { 'a.ts': 'a\n\nb\n\nc\n' });
+  const result = split([2]);
+  assert.deepEqual(result.chapters[0].steps.map((step) => [step.title, step.objective, step.pace, step.operations.length]), [['All', 'Everything', 'slow', 1], ['Rest', undefined, 'slow', 2]]);
+  assert.equal(new Set(result.chapters[0].steps.map((step) => step.id)).size, 2);
+  assert.deepEqual(states(result).slice(1), ['a\n\nb\n\nthree\nc\n', 'one\na\n\nb\ntwo\n\nthree\nc\n']);
+  assert.deepEqual(states(split([0, 2]))[1], 'one\na\n\nb\n\nthree\nc\n');
+  for (const first of [[], [0, 1, 2], [9]]) assert.throws(() => split(first), /at least one/);
+});
+
+test('changes that build on each other are not separated', () => {
+  const presentation = demo();
+  presentation.chapters[0].steps[0].operations.push({ type: 'insertAfter', file: 'a', anchor: { text: 'a' }, text: '!' });
+  const split = (first: number[]) => editPresentation(presentation, { kind: 'split', step: 0, first, title: 'x' }, { a: null });
+  assert.throws(() => split([1]), /cannot be separated/);
+  assert.deepEqual(split([0]).chapters[0].steps.map((step) => step.operations.length), [1, 1, 1]);
+});
+
+test('every split of random changes leads to the same files or is refused', () => {
+  let seed = 11;
+  const random = (limit: number) => (seed = (seed * 48271) % 2147483647) % limit;
+  const line = () => ['x', 'y', 'z', '', '}'][random(5)];
+  let done = 0;
+  let refused = 0;
+  for (let round = 0; round < 1500; round += 1) {
+    const before = Array.from({ length: 12 }, line);
+    const after = before.flatMap((item) => (random(4) === 0 ? Array.from({ length: random(3) }, line) : [item]));
+    if (before.join() === after.join()) continue;
+    const { presentation, states } = oneStep(before.join('\n'), after.join('\n'));
+    const count = presentation.chapters[0].steps[0].operations.length;
+    if (count < 2) continue;
+    const first = Array.from({ length: count }, (_, index) => index).filter(() => random(2) === 0);
+    if (first.length === 0 || first.length === count) continue;
+    try {
+      const result = states(editPresentation(presentation, { kind: 'split', step: 0, first, title: 'x' }, { 'a.ts': before.join('\n') }));
+      assert.equal(result[2], after.join('\n'));
+      done += 1;
+    } catch (error) {
+      assert.match((error as Error).message, /cannot be separated/);
+      refused += 1;
+    }
+  }
+  assert.ok(done > 500 && refused < 20, `${done} split, ${refused} refused`);
 });

@@ -106,11 +106,15 @@ Recorded and imported steps only have a title. Run **Better Live Coding: Edit St
 
 - change the title of a step, or describe its objective, which is shown in the Steps panel and to learners in practice mode;
 - join a step with the next one, for example after importing very small commits;
+- split a step in two: check the changes that come first, and the others become the next step. Checking a later change also
+  lets you explain it first; join the steps again to change only the order;
 - start a new chapter at a step, rename a chapter or join it with the previous one.
 
 These changes never alter the presented code. Like corrections, they count as a new version of the presentation: progress saved in the
 middle of a presentation or practice session starts over. *Undo the last edit* in the list takes back edits made since the
 window was opened.
+
+A file that a step creates is a single change and cannot be split. Changes that build on each other stay together.
 
 ### Correct the code of a step
 

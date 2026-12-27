@@ -30,6 +30,11 @@ export async function run(): Promise<void> {
   await stepEditor.apply(root, { kind: 'objective', step: 0, objective: 'Declare second' });
   await stepEditor.apply(root, { kind: 'merge', step: 0 });
   await stepEditor.undo(root);
+  await stepEditor.apply(root, { kind: 'merge', step: 0 });
+  await stepEditor.apply(root, { kind: 'split', step: 0, first: [1], title: 'Later' });
+  assert.match(await handoutExporter.create(root), /### 2\. Later\n/);
+  await stepEditor.undo(root);
+  await stepEditor.undo(root);
   assert.match(await handoutExporter.create(root), /### 1\. .+\n\nDeclare second\n/);
   log('✓ a joined step was restored, and the handout contains the description');
 
