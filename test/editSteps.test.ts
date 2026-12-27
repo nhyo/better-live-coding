@@ -35,7 +35,7 @@ test('steps are described and grouped without touching the original', () => {
 
 test('only sensible edits are offered', () => {
   const presentation = demo();
-  assert.deepEqual([0, 1, 2].map((step) => availableEdits(presentation, step).slice(2)), [['merge', 'chapterTitle'], ['splitChapter'], ['chapterTitle', 'joinChapter']]);
+  assert.deepEqual([0, 1, 2].map((step) => availableEdits(presentation, step).slice(2)), [['merge', 'moveDown', 'chapterTitle'], ['moveUp', 'splitChapter'], ['chapterTitle', 'joinChapter']]);
   assert.throws(() => editPresentation(presentation, { kind: 'merge', step: 1 }), /not possible/);
   for (const step of [-1, 3]) assert.throws(() => locateStep(presentation, step), /does not exist/);
 });
