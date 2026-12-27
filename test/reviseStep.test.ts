@@ -3,13 +3,14 @@ import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { buildCheckpoints } from '../src/checkpoints/checkpoints';
+import { generateCheckpointFiles } from '../src/checkpoints/generate';
 import { copyTree } from '../src/checkpoints/fileStore';
 import { Presentation } from '../src/config/types';
-import { correctStepFile, undoPresentationEdit } from '../src/presentation/editSteps';
-import { validateProject } from '../src/presentation/project';
-import { buildRecording, recordedFile } from '../src/presentation/recording';
-import { correctableFiles, mergeWords, reviseStep } from '../src/presentation/reviseStep';
-import { PAGE_START, ROOT, SERVER_START, nonLinearPresentation, tempDir } from './helpers';
+import { START_ID, correctStepFile, correctableStart, sameBeginning, undoPresentationEdit } from '../src/presentation/editSteps';
+import { INITIAL_SNAPSHOT, loadProject, validateProject } from '../src/presentation/project';
+import { buildRecording, finishRecording, recordedFile } from '../src/presentation/recording';
+import { START, correctableFiles, mergeWords, reviseStep } from '../src/presentation/reviseStep';
+import { PAGE_START, ROOT, SERVER_START, nonLinearPresentation, presentation as makePresentation, tempDir, writeTree } from './helpers';
 
 /** A recording of `a.ts` going through these versions. `null` = the file does not exist. */
 function recorded(...versions: (string | null)[]) {
@@ -131,7 +132,6 @@ test('saves of one correction count together and are undone together', async () 
   await copyTree(path.join(ROOT, 'examples', 'basic-typescript'), root);
   const config = path.join(root, '.better-live-coding', 'presentation.json');
   const source = fs.readFileSync(config, 'utf8');
-  const { loadProject } = await import('../src/presentation/project');
   const { checkpoints } = (await loadProject(root)).project!;
   const file = correctableFiles(checkpoints!, 0)[0];
   const text = checkpoints!.states[1][file] as string;
@@ -205,4 +205,129 @@ test('random renames change nothing but the name', () => {
     const revised = reviseStep(presentation, set, { step: 0, file: 'a.ts', text: 'let user = 0;\n' }, undefined, ['usr']);
     if (texts[5].match(/usr/g)!.length > 1) assert.deepEqual(versions(revised.presentation, ''), texts.map((text) => text.replace(/usr/g, 'user')));
   }
+});
+
+test('a corrected starting file reaches every step', () => {
+  const texts = ['let cuont = 0;\nend();\n', 'let cuont = 0;\nrun(cuont);\nend();\n', 'let cuont = 1;\nrun(cuont);\nend();\n'];
+  const { presentation, set } = recorded(...texts);
+  assert.deepEqual(correctableFiles(set, START), ['a.ts']);
+  const text = texts[0].replace('cuont', 'count');
+  const plain = reviseStep(presentation, set, { step: START, file: 'a.ts', text });
+  assert.deepEqual(plain.leftovers, [{ name: 'cuont', steps: [0], renamedTo: 'count' }]);
+  assert.equal(versions(plain.presentation, text)[2], 'let count = 1;\nrun(cuont);\nend();\n');
+  const renamed = reviseStep(presentation, set, { step: START, file: 'a.ts', text }, undefined, ['cuont']);
+  assert.deepEqual(versions(renamed.presentation, text), texts.map((item) => item.replace(/cuont/g, 'count')));
+  assert.throws(() => reviseStep(presentation, set, { step: START, file: 'b.ts', text }), /starting files/);
+  const created = recorded(null, 'a\n');
+  assert.deepEqual(correctableFiles(created.set, START), []);
+});
+
+test('random corrections of the start always play', () => {
+  let seed = 11;
+  const random = (limit: number) => (seed = (seed * 48271) % 2147483647) % limit;
+  const line = () => `${['let', 'use', 'run'][random(3)]} ${['ab', 'cd', 'ef', 'gh'][random(4)]};`;
+  const change = (text: string) => {
+    const lines = text.split('\n');
+    lines.splice(random(lines.length), random(3), ...Array.from({ length: random(3) }, line));
+    return lines.join('\n');
+  };
+  for (let round = 0; round < 1000; round += 1) {
+    const texts = [Array.from({ length: 6 }, line).join('\n')];
+    while (texts.length < 5) {
+      const next = change(texts[texts.length - 1]);
+      if (next !== texts[texts.length - 1]) texts.push(next);
+    }
+    const { presentation, set } = recorded(...texts);
+    const text = change(texts[0]);
+    for (const resolution of ['mine', 'script'] as const) {
+      const result = versions(reviseStep(presentation, set, { step: START, file: 'a.ts', text }, resolution).presentation, text);
+      assert.equal(result[0], text);
+      if (text === texts[0]) assert.deepEqual(result, texts);
+    }
+  }
+});
+
+/** A recording on disk whose first step does not touch the typo in the start. */
+async function recordedFolder() {
+  const root = tempDir();
+  const start = 'let cuont = 0;\r\nend();\r\n';
+  const after = start.replace('end();', 'run();\r\nend();');
+  writeTree(root, { 'a.ts': after });
+  await finishRecording(root, { version: 1, workingDirectory: '.', exclude: [], initial: { 'a.ts': recordedFile(start) }, steps: [{ title: 'Run', changes: { 'a.ts': recordedFile(after) } }] }, 'T');
+  const read = (file: string) => fs.readFileSync(path.join(root, file), 'utf8');
+  return { root, read, config: path.posix.join('.better-live-coding', 'presentation.json') };
+}
+
+test('a recorded start is corrected in its checkpoint and undone with the steps', async () => {
+  const { root, read, config } = await recordedFolder();
+  const [source, snapshot, working] = [read(config), read(INITIAL_SNAPSHOT), read('a.ts')];
+  const save = (text: string, base?: Awaited<ReturnType<typeof saved>>) => saved(root, { stepId: START_ID, file: 'a.ts', text }, base);
+
+  const half = await save('let coun = 0;\nend();\n');
+  const full = await save('let count = 0;\nend();\n', half);
+  assert.ok(sameBeginning(half.change, full.change));
+  const { project } = await loadProject(root);
+  assert.deepEqual(project!.checkpoints!.states.map((state) => state['a.ts']), ['let count = 0;\nend();\n', 'let count = 0;\nrun();\nend();\n']);
+  assert.equal(project!.initial.eol['a.ts'], 'crlf');
+  assert.equal(read('a.ts'), working, 'working files are not touched');
+  const report = await validateProject(root);
+  assert.equal(report.errors, 0);
+  assert.ok(!report.diagnostics.some((item) => /manifest/.test(item.message)));
+
+  const back = await save('let cuont = 0;\nend();\n', full);
+  assert.deepEqual([read(config), read(INITIAL_SNAPSHOT)], [source, snapshot], 'the original code gives the original files');
+  const again = await save('let count = 0;\nend();\n', back);
+  await undoPresentationEdit(root, again.change);
+  assert.deepEqual([read(config), read(INITIAL_SNAPSHOT)], [source, snapshot]);
+  assert.equal((await validateProject(root)).errors, 0);
+  await assert.rejects(undoPresentationEdit(root, again.change), /changed in the meantime/);
+});
+
+async function saved(root: string, correction: { stepId: string; file: string; text: string }, base?: import('../src/presentation/editSteps').CorrectionBase) {
+  const result = await correctStepFile(root, correction, { base });
+  assert.ok(result.status === 'saved');
+  return result.base;
+}
+
+test('corrections of the start and of a step do not undo each other', async () => {
+  const { root } = await recordedFolder();
+  const stepId = (await loadProject(root)).project!.checkpoints!.steps[0].step.id;
+  const step = await saved(root, { stepId, file: 'a.ts', text: 'let cuont = 0;\nwalk();\nend();\n' });
+  const start = await saved(root, { stepId: START_ID, file: 'a.ts', text: 'let count = 0;\nend();\n' });
+  assert.ok(!sameBeginning(step.change, start.change));
+  // The document of the step still knows the state before the start was corrected.
+  await saved(root, { stepId, file: 'a.ts', text: 'let count = 0;\nfly();\nend();\n' }, step);
+  const { project } = await loadProject(root);
+  assert.deepEqual(project!.checkpoints!.states.map((state) => state['a.ts']), ['let count = 0;\nend();\n', 'let count = 0;\nfly();\nend();\n']);
+  await assert.rejects(correctStepFile(root, { stepId: START_ID, file: 'a.ts', text: 'x' }, { base: start, rename: ['cuont'] }), /in the meantime/);
+});
+
+test('a starting folder keeps its line endings and byte order mark', async () => {
+  const root = tempDir();
+  const presentation = makePresentation([{ id: 'c', title: 'C', steps: [{ id: 's', title: 'S', operations: [{ type: 'insertAfter', file: 'a.ts', anchor: { text: 'one\n' }, text: 'two\n' }] }] }], {
+    workspace: { workingDirectory: 'work', initialDirectory: 'start' }
+  });
+  const text = '\uFEFFone\r\nthre\r\n';
+  // Formatted by hand, which a correction of the start alone must not touch.
+  const config = JSON.stringify(presentation);
+  writeTree(root, { 'start/a.ts': text, 'work/a.ts': text, '.better-live-coding/presentation.json': config });
+  const read = (file: string) => fs.readFileSync(path.join(root, file), 'utf8');
+  assert.deepEqual(correctableStart((await loadProject(root)).project!), ['a.ts']);
+  const { change } = await saved(root, { stepId: START_ID, file: 'a.ts', text: 'one\nthree\n' });
+  assert.equal(read('start/a.ts'), '\uFEFFone\r\nthree\r\n');
+  assert.equal(read('work/a.ts'), text);
+  assert.equal(read('.better-live-coding/presentation.json'), config);
+  fs.writeFileSync(path.join(root, 'start/a.ts'), 'edited');
+  await assert.rejects(undoPresentationEdit(root, change), /start\/a\.ts was changed/);
+  assert.equal(read('start/a.ts'), 'edited');
+});
+
+test('a start that is only the working files cannot be corrected', async () => {
+  const { root } = await recordedFolder();
+  fs.rmSync(path.join(root, INITIAL_SNAPSHOT));
+  fs.writeFileSync(path.join(root, 'a.ts'), 'let cuont = 0;\nend();\n');
+  assert.deepEqual(correctableStart((await loadProject(root)).project!), []);
+  await assert.rejects(correctStepFile(root, { stepId: START_ID, file: 'a.ts', text: 'x' }), /starting files/);
+  await generateCheckpointFiles(root, { capture: true });
+  assert.deepEqual(correctableStart((await loadProject(root)).project!), ['a.ts']);
 });

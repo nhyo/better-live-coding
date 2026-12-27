@@ -7,6 +7,7 @@ import { FlatStep, Presentation, presentationSeed } from '../config/types';
 import {
   CheckpointSet,
   changedFiles,
+  hashFiles,
   hashPresentation,
   identifyCheckpoint,
   sameState
@@ -22,6 +23,8 @@ import { Conflict, Resolution, adaptStep } from './improvise';
 
 export interface SavedSession {
   presentationHash: string;
+  /** Missing in sessions saved before 1.13. */
+  startHash?: string;
   completedSteps: number;
   running: boolean;
   updatedAt: string;
@@ -53,6 +56,7 @@ export interface SessionOptions {
 export class PresentationSession {
   readonly machine: StepStateMachine;
   readonly presentationHash: string;
+  readonly startHash: string;
   private currentRun: Promise<NextResult> | undefined;
   /** The step played last, with the real files around it; undefined after a restore, when the upcoming step is the current one. */
   private lastRun: { index: number; start: FileSet; end?: FileSet } | undefined;
@@ -63,6 +67,7 @@ export class PresentationSession {
   constructor(private readonly options: SessionOptions) {
     this.machine = new StepStateMachine(options.checkpoints.steps.length, options.completedSteps ?? 0);
     this.presentationHash = hashPresentation(options.presentation);
+    this.startHash = hashFiles(options.checkpoints.states[0]);
   }
 
   get checkpoints(): CheckpointSet {
@@ -94,9 +99,10 @@ export class PresentationSession {
   /** Identifies the checkpoint that matches the current files (-1 = none). */
   async detectCheckpoint(): Promise<{ index: number; saved?: SavedSession }> {
     const saved = await this.options.store?.load();
-    const preferred = saved && saved.presentationHash === this.presentationHash ? saved.completedSteps : undefined;
-    const index = identifyCheckpoint(await this.readActual(), this.checkpoints, preferred);
-    return { index, saved: saved && saved.presentationHash === this.presentationHash ? saved : undefined };
+    // Corrected starting files are a new version too, even if no step had to be adapted.
+    const current = saved && saved.presentationHash === this.presentationHash && (saved.startHash ?? this.startHash) === this.startHash ? saved : undefined;
+    const index = identifyCheckpoint(await this.readActual(), this.checkpoints, current?.completedSteps);
+    return { index, saved: current };
   }
 
   /** Files that writing checkpoint `index` would change. */
@@ -290,6 +296,7 @@ export class PresentationSession {
   private async persist(running: boolean): Promise<void> {
     await this.options.store?.save({
       presentationHash: this.presentationHash,
+      startHash: this.startHash,
       completedSteps: this.machine.completedSteps,
       running,
       updatedAt: new Date().toISOString()

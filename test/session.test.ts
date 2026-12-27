@@ -245,6 +245,18 @@ test('after a reload the current checkpoint is recognised from file contents', a
   assert.equal(detected.saved?.completedSteps, 2);
 });
 
+test('progress from before a correction of the starting files does not count', async () => {
+  const store = new MemoryStore();
+  const first = makeSession(nonLinearPresentation(), startFiles(), { store });
+  await first.session.next();
+  const files = { ...startFiles(), 'server.ts': `// new\n${SERVER_START}` };
+  const host = () => new MemoryHost(Object.fromEntries(first.host.disk));
+  assert.equal((await makeSession(nonLinearPresentation(), files, { host: host(), store }).session.detectCheckpoint()).saved, undefined);
+  // Older versions did not save this.
+  delete store.value!.startHash;
+  assert.equal((await makeSession(nonLinearPresentation(), startFiles(), { host: host(), store }).session.detectCheckpoint()).saved?.completedSteps, 1);
+});
+
 test('a crash mid-step leaves no matching checkpoint; the saved session says where to restore', async () => {
   const store = new MemoryStore();
   const { session, host } = makeSession(nonLinearPresentation(), startFiles(), { store });

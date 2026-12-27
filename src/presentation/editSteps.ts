@@ -1,22 +1,23 @@
 /**
  * Changes how a presentation is divided and described. These edits never change
- * what it types; only `correctStepFile` does, for a place the author corrected.
+ * what it types; only `correctStepFile` does, for a place the author corrected in
+ * a step or in a starting file.
  */
 
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
-import { CheckpointSet } from '../checkpoints/checkpoints';
-import { exists } from '../checkpoints/fileStore';
+import { CheckpointSet, InitialSnapshot } from '../checkpoints/checkpoints';
+import { exists, resolveInside } from '../checkpoints/fileStore';
 import { generateCheckpointFiles } from '../checkpoints/generate';
 import { CONFIG_FILE, parsePresentation, validatePresentationObject } from '../config/load';
 import { Presentation, Step } from '../config/types';
 import { FileSet, applyStep } from '../engine/operations';
 import { isInside } from '../utilities/paths';
 import { t } from '../utilities/l10n';
-import { normalizeEol } from '../utilities/text';
+import { BOM, applyEol, normalizeEol } from '../utilities/text';
 import { Resolution } from './improvise';
-import { MANIFEST, loadProject } from './project';
-import { Revision, reviseStep } from './reviseStep';
+import { INITIAL_SNAPSHOT, MANIFEST, Project, loadProject } from './project';
+import { Revision, START, correctableFiles, reviseStep } from './reviseStep';
 import { canSplit, splitStep } from './splitStep';
 
 /** `step` counts through all chapters, from 0. */
@@ -38,7 +39,17 @@ export type StepEdit =
 export interface FileChange {
   before: string;
   after: string;
+  /** The file that holds a corrected starting file, relative to the workspace folder. */
+  start?: { file: string; before: string; after: string };
 }
+
+/** Whether two changes began with the same files, so that the later one replaces the earlier one. */
+export function sameBeginning(a: FileChange, b: FileChange): boolean {
+  return a.before === b.before && a.start?.file === b.start?.file && a.start?.before === b.start?.before;
+}
+
+/** Used in place of a step id for the starting files. Real ids are never empty. */
+export const START_ID = '';
 
 export interface StepPosition {
   chapter: number;
@@ -155,6 +166,8 @@ export interface CorrectionBase {
   change: FileChange;
   presentation: Presentation;
   checkpoints: CheckpointSet;
+  /** The starting files as this correction left them. */
+  start: FileSet;
   /** Old names that later steps write with their new name. */
   rename?: string[];
 }
@@ -163,8 +176,30 @@ export type CorrectionResult =
   | { status: 'conflict'; conflicts: Revision['conflicts'] }
   | { status: 'saved'; base: CorrectionBase; step: number; leftovers: Revision['leftovers'] };
 
+/** Starting files that can be corrected. A starting state that was never recorded is just the working files. */
+export function correctableStart({ root, initial, checkpoints, presentation, workingDirectory }: Project): string[] {
+  if (!checkpoints || initial.source === 'workingDirectory') return [];
+  if (initial.source === 'initialDirectory' && path.resolve(root, presentation.workspace!.initialDirectory!) === path.resolve(workingDirectory)) return [];
+  return correctableFiles(checkpoints, START);
+}
+
+/** Where a starting file is stored, relative to the workspace folder. */
+export async function startLocation({ root, initial, presentation }: Project, file: string): Promise<string> {
+  if (initial.source === 'snapshot') return INITIAL_SNAPSHOT;
+  const absolute = await resolveInside(path.resolve(root, presentation.workspace!.initialDirectory!), file);
+  return path.relative(root, absolute).replace(/\\/g, '/');
+}
+
+/** Saves the corrected starting file `text` in `source`, the text of the file at `startLocation`. */
+function storeStart({ initial }: Project, source: string, file: string, text: string): string {
+  if (initial.source !== 'snapshot') return `${source.startsWith(BOM) ? BOM : ''}${applyEol(text, initial.eol[file] ?? 'lf')}`;
+  const snapshot = JSON.parse(source) as InitialSnapshot;
+  snapshot.files[file]!.text = text;
+  return `${JSON.stringify(snapshot, null, 2)}\n`;
+}
+
 /**
- * Saves the corrected code of a step. With the `base` of the save before it, both count as one
+ * Saves the corrected code of a step, or of a starting file (`START_ID`). With the `base` of the save before it, both count as one
  * correction of the original presentation, so half-finished versions leave no traces in later steps.
  */
 export async function correctStepFile(
@@ -176,17 +211,26 @@ export async function correctStepFile(
   const target = path.resolve(root, configFile);
   if (!isInside(path.resolve(root), target)) throw new Error(t('{0} is outside the workspace folder.', configFile));
   const source = await fs.readFile(target, 'utf8');
+  const { project, diagnostics } = await loadProject(root, { configFile });
+  if (!project?.checkpoints) throw new Error(diagnostics.find((item) => item.severity === 'error')?.message ?? t('unknown error'));
+  const current = project.initial.files;
   let base = options.base;
-  if (base?.change.after !== source) {
+  if (!base || base.change.after !== source || Object.keys(current).some((file) => (current[file] ?? null) !== (base!.start[file] ?? null))) {
     if (options.rename) throw new Error(t('The presentation was changed in the meantime. Correct the remaining steps yourself.'));
-    const { project, diagnostics } = await loadProject(root, { configFile });
-    if (!project?.checkpoints) throw new Error(diagnostics.find((item) => item.severity === 'error')?.message ?? t('unknown error'));
-    base = { change: { before: source, after: source }, presentation: project.presentation, checkpoints: project.checkpoints };
+    base = { change: { before: source, after: source }, presentation: project.presentation, checkpoints: project.checkpoints, start: current };
   }
   const { presentation, checkpoints } = base;
   const rename = [...(base.rename ?? []), ...(options.rename ?? [])];
-  const step = checkpoints.steps.findIndex((flat) => flat.step.id === correction.stepId);
-  if (step < 0) throw new Error(t('This step no longer exists.'));
+  const atStart = correction.stepId === START_ID;
+  const step = atStart ? START : checkpoints.steps.findIndex((flat) => flat.step.id === correction.stepId);
+  if (step < 0 && !atStart) throw new Error(t('This step no longer exists.'));
+  if (atStart && !correctableStart(project).includes(correction.file)) throw new Error(t('{0} is not one of the starting files.', correction.file));
+  let start = base.change.start;
+  if (atStart) {
+    const file = start?.file ?? (await startLocation(project, correction.file));
+    const before = start?.before ?? (await fs.readFile(path.join(root, file), 'utf8'));
+    start = { file, before, after: before };
+  }
   let text = base.change.before;
   let leftovers: Revision['leftovers'] = [];
   if (normalizeEol(correction.text) !== checkpoints.states[step + 1][correction.file]) {
@@ -196,13 +240,17 @@ export async function correctStepFile(
     if (failure) throw new Error(failure.message);
     text = serialize(text, revision.presentation);
     leftovers = revision.leftovers;
+    if (start) start.after = storeStart(project, start.before, correction.file, normalizeEol(correction.text));
   }
-  if (text !== source) await write(root, target, text, configFile);
-  return { status: 'saved', base: { ...base, rename, change: { before: base.change.before, after: text } }, step, leftovers };
+  const change: FileChange = { before: base.change.before, after: text, ...(start ? { start } : {}) };
+  await writeChange(root, { before: source, after: text, ...(start ? { start: { ...start, before: base.change.start?.after ?? start.before } } : {}) }, target, configFile);
+  return { status: 'saved', base: { ...base, rename, change, ...(atStart ? { start: { ...base.start, [correction.file]: normalizeEol(correction.text) } } : {}) }, step, leftovers };
 }
 
 function serialize(source: string, presentation: Presentation): string {
   const indent = /^[ \t]+(?=")/m.exec(source)?.[0] ?? '  ';
+  // Formatting that nobody edited stays as it is.
+  if (JSON.stringify(JSON.parse(source.replace(/^\uFEFF/, ''))) === JSON.stringify(presentation)) return source;
   const json = `${source.startsWith('\uFEFF') ? '\uFEFF' : ''}${JSON.stringify(presentation, null, indent)}\n`;
   return source.includes('\r\n') ? json.replace(/\n/g, '\r\n') : json;
 }
@@ -210,8 +258,28 @@ function serialize(source: string, presentation: Presentation): string {
 /** Takes back an edit, unless the file was changed since. */
 export async function undoPresentationEdit(root: string, change: FileChange, configFile = CONFIG_FILE): Promise<void> {
   const target = path.resolve(root, configFile);
-  if ((await fs.readFile(target, 'utf8')) !== change.after) throw new Error(t('{0} was changed in the meantime, so the last edit cannot be undone.', configFile));
-  await write(root, target, change.before, configFile);
+  const { start } = change;
+  for (const [file, expected] of [[configFile, change.after], ...(start ? [[start.file, start.after]] : [])]) {
+    const now = await fs.readFile(path.resolve(root, file), 'utf8').catch(() => undefined);
+    if (now !== expected) throw new Error(t('{0} was changed in the meantime, so the last edit cannot be undone.', file));
+  }
+  await writeChange(root, { before: change.after, after: change.before, ...(start ? { start: { file: start.file, before: start.after, after: start.before } } : {}) }, target, configFile);
+}
+
+/** The starting files and the steps only fit together, so either both are written or none. */
+async function writeChange(root: string, { before, after, start }: FileChange, target: string, configFile: string): Promise<void> {
+  if (!start || start.before === start.after) {
+    if (before !== after) await write(root, target, after, configFile);
+    return;
+  }
+  const stored = path.join(root, start.file);
+  try {
+    await fs.writeFile(stored, start.after, 'utf8');
+    await write(root, target, after, configFile);
+  } catch (error) {
+    await fs.writeFile(stored, start.before, 'utf8').catch(() => undefined);
+    throw error;
+  }
 }
 
 async function write(root: string, target: string, text: string, configFile: string): Promise<void> {

@@ -75,6 +75,31 @@ export async function run(): Promise<void> {
   await vscode.window.tabGroups.close(diff);
   log('✓ the code of a step was corrected by saving it, and restored');
 
+  const snapshot = path.join(root, '.better-live-coding', 'checkpoints', 'initial.json');
+  const recorded = fs.readFileSync(snapshot, 'utf8');
+  await stepEditor.openCode(root, -1, 'app.ts');
+  const opened = vscode.window.tabGroups.activeTabGroup.activeTab!;
+  assert.ok(opened.input instanceof vscode.TabInputText);
+  assert.match(opened.label, /Starting file/);
+  const start = await vscode.workspace.openTextDocument(opened.input.uri);
+  const insert = async (text: string) => {
+    const change = new vscode.WorkspaceEdit();
+    change.insert(start.uri, new vscode.Position(0, 0), text);
+    assert.ok(await vscode.workspace.applyEdit(change));
+    assert.ok(await start.save(), 'the starting file is saved');
+  };
+  await insert('// intro');
+  await insert('// An ');
+  const introduced = await handoutExporter.create(root);
+  assert.match(introduced, /\/\/ An \/\/ intro/);
+  assert.equal(fs.readFileSync(app, 'utf8'), working, 'the working files are still not touched');
+  await stepEditor.undo(root);
+  assert.equal(fs.readFileSync(snapshot, 'utf8'), recorded);
+  assert.equal(fs.readFileSync(config, 'utf8'), original);
+  await wait(() => !start.getText().includes('intro'), 'the starting file follows the undo');
+  await vscode.window.tabGroups.close(opened);
+  log('✓ a starting file was corrected by saving it, and restored');
+
   await command('startPractice');
   assert.equal(controller.session!.steps[0].step.objective, 'Declare second');
   await assert.rejects(stepEditor.apply(root, { kind: 'merge', step: 0 }), /Exit/);

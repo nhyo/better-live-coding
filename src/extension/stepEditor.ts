@@ -4,11 +4,24 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { parsePresentation } from '../config/load';
 import { Presentation, Step } from '../config/types';
-import { CorrectionBase, FileChange, StepEdit, availableEdits, correctStepFile, editPresentationFile, locateStep, undoPresentationEdit } from '../presentation/editSteps';
+import {
+  CorrectionBase,
+  FileChange,
+  START_ID,
+  StepEdit,
+  availableEdits,
+  correctStepFile,
+  correctableStart,
+  editPresentationFile,
+  locateStep,
+  sameBeginning,
+  startLocation,
+  undoPresentationEdit
+} from '../presentation/editSteps';
 import { Resolution } from '../presentation/improvise';
 import { FileSet } from '../engine/operations';
 import { loadProject } from '../presentation/project';
-import { Revision, correctableFiles } from '../presentation/reviseStep';
+import { Revision, START, correctableFiles } from '../presentation/reviseStep';
 import { stepParts } from '../presentation/splitStep';
 import { t } from '../utilities/l10n';
 import { Controller, excerpt } from './controller';
@@ -44,18 +57,25 @@ export class StepEditor {
     let current = 0;
     for (;;) {
       const presentation = await this.read(root);
-      const step = await pickStep(presentation, current, this.changes.get(root)?.length ?? 0);
+      const { project } = await loadProject(root, { configFile: this.controller.configFile() });
+      const startFiles = project ? correctableStart(project) : [];
+      const step = await pickStep(presentation, current, this.changes.get(root)?.length ?? 0, startFiles);
       if (step === undefined) return;
       if (step === 'undo') {
         await this.undo(root);
         continue;
       }
+      if (step === START) {
+        const file = await pickFile(startFiles);
+        if (!file) continue;
+        await this.openCode(root, step, file);
+        return;
+      }
       current = step;
-      const { project } = await loadProject(root, { configFile: this.controller.configFile() });
       const files = project?.checkpoints ? correctableFiles(project.checkpoints, step) : [];
       const edit = await promptEdit(presentation, step, files.length > 0, project?.checkpoints?.states[step]);
       if (edit === 'code') {
-        const file = files.length === 1 ? files[0] : await vscode.window.showQuickPick(files, { placeHolder: t('Which file do you want to correct?') });
+        const file = await pickFile(files);
         if (!file) continue;
         await this.openCode(root, step, file);
         return;
@@ -73,17 +93,26 @@ export class StepEditor {
     await this.code.refresh();
   }
 
+  /** `START` opens a starting file. */
   async openCode(root: string, step: number, file: string): Promise<void> {
+    if (step === START) {
+      await this.code.open({ root, stepId: START_ID, file }, step);
+      return;
+    }
     const presentation = await this.read(root);
     const at = locateStep(presentation, step);
     const stepId = presentation.chapters[at.chapter].steps[at.step].id;
     await this.code.open({ root, stepId, file }, step);
   }
 
-  /** Saves the corrected code of a step. A place that a later step changes too needs a decision. */
+  /** Saves the corrected code of a step or a starting file. A place that a later step changes too needs a decision. */
   async correct(target: StepFile, text: string, manual = true, resolution?: Resolution, rename?: string[]): Promise<void> {
     const { root } = target;
     this.requireEditable(root);
+    if (target.stepId === START_ID) {
+      const { project } = await loadProject(root, { configFile: this.controller.configFile() });
+      if (project) this.requireSaved(root, await startLocation(project, target.file));
+    }
     const key = JSON.stringify(target);
     const options = { configFile: this.controller.configFile(), base: this.corrections.get(key) };
     let result = await correctStepFile(root, { ...target, text }, { ...options, resolution, rename });
@@ -100,17 +129,22 @@ export class StepEditor {
     this.corrections.set(key, base);
     const changes = (this.changes.get(root) ?? []).slice();
     // Several saves of one correction are undone together.
-    if (changes[changes.length - 1]?.before === base.change.before) changes.pop();
-    if (base.change.before !== base.change.after) changes.push(base.change);
+    const { change } = base;
+    if (changes.length > 0 && sameBeginning(changes[changes.length - 1], change)) changes.pop();
+    if (change.before !== change.after || change.start?.before !== change.start?.after) changes.push(change);
     this.changes.set(root, changes);
     await this.controller.reloadPreview(root);
-    vscode.window.setStatusBarMessage(t('Step {0} corrected. Later steps were adapted.', step + 1), 5000);
+    vscode.window.setStatusBarMessage(step === START ? t('Starting file corrected. The steps were adapted.') : t('Step {0} corrected. Later steps were adapted.', step + 1), 5000);
     if (manual && leftovers.length > 0) {
       const names = leftovers.slice(0, 5).map((item) => t('"{0}" in step {1}', item.name, item.steps.map((index) => index + 1).join(', ')));
       const renamed = leftovers.filter((item) => item.renamedTo);
       const action = renamed.length === 1 ? t('Rename to "{0}" There Too', renamed[0].renamedTo) : t('Rename There Too');
+      const message =
+        step === START
+          ? t('The starting file was corrected, but some steps still write a name you removed: {0}. Correct those steps too if needed.', names.join('; '))
+          : t('Step {0} was corrected, but later steps still write a name you removed: {1}. Correct those steps too if needed.', step + 1, names.join('; '));
       void vscode.window
-        .showWarningMessage(t('Step {0} was corrected, but later steps still write a name you removed: {1}. Correct those steps too if needed.', step + 1, names.join('; ')), ...(renamed.length > 0 ? [action] : []))
+        .showWarningMessage(message, ...(renamed.length > 0 ? [action] : []))
         .then(async (choice) => {
           if (choice !== action) return;
           try {
@@ -130,8 +164,10 @@ export class StepEditor {
 
   async undo(root: string): Promise<void> {
     this.requireEditable(root);
-    const change = this.changes.get(root)?.pop();
+    const change = this.changes.get(root)?.at(-1);
     if (!change) return;
+    if (change.start) this.requireSaved(root, change.start.file);
+    this.changes.get(root)!.pop();
     try {
       await undoPresentationEdit(root, change, this.controller.configFile());
     } catch (error) {
@@ -145,9 +181,12 @@ export class StepEditor {
 
   private requireEditable(root: string): void {
     if (this.controller.presenting) throw new Error(t('Exit presentation or practice mode before editing the steps.'));
-    const file = path.resolve(root, this.controller.configFile());
-    const open = vscode.workspace.textDocuments.find((document) => document.uri.toString() === vscode.Uri.file(file).toString());
-    if (open?.isDirty) throw new Error(t('Save {0} first; it has unsaved changes.', this.controller.configFile()));
+    this.requireSaved(root, this.controller.configFile());
+  }
+
+  private requireSaved(root: string, file: string): void {
+    const uri = vscode.Uri.file(path.resolve(root, file)).toString();
+    if (vscode.workspace.textDocuments.some((document) => document.isDirty && document.uri.toString() === uri)) throw new Error(t('Save {0} first; it has unsaved changes.', file));
   }
 
   private async read(root: string): Promise<Presentation> {
@@ -160,8 +199,13 @@ export class StepEditor {
 
 type StepItem = vscode.QuickPickItem & { step?: number | 'undo' };
 
-function pickStep(presentation: Presentation, active: number, undoable: number): Promise<number | 'undo' | undefined> {
+async function pickFile(files: string[]): Promise<string | undefined> {
+  return files.length === 1 ? files[0] : vscode.window.showQuickPick(files, { placeHolder: t('Which file do you want to correct?') });
+}
+
+function pickStep(presentation: Presentation, active: number, undoable: number, startFiles: string[]): Promise<number | 'undo' | undefined> {
   const items: StepItem[] = undoable > 0 ? [{ label: t('$(discard) Undo the last edit'), step: 'undo' }] : [];
+  if (startFiles.length > 0) items.push({ label: t('$(code) Correct the starting files'), description: startFiles.join(', '), step: START });
   let index = 0;
   for (const chapter of presentation.chapters) {
     items.push({ label: chapter.title, kind: vscode.QuickPickItemKind.Separator });

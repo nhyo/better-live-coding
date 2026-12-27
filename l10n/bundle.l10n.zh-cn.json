@@ -449,5 +449,10 @@
   "These changes cannot be separated: a change in {0} builds on another one.": "这些改动不能分开：{0} 中有改动依赖另一处。",
   "Rename to \"{0}\" There Too": "那里也改为“{0}”",
   "Rename There Too": "那里也一并改名",
-  "The presentation was changed in the meantime. Correct the remaining steps yourself.": "演示在此期间有改动，请手动修正其余步骤。"
+  "The presentation was changed in the meantime. Correct the remaining steps yourself.": "演示在此期间有改动，请手动修正其余步骤。",
+  "{0} is not one of the starting files.": "{0} 不是起始文件。",
+  "Starting file · {0} (edit and save)": "起始文件 · {0}（修改后保存）",
+  "$(code) Correct the starting files": "$(code) 修正起始文件",
+  "Starting file corrected. The steps were adapted.": "起始文件已修正，各步骤已跟随调整。",
+  "The starting file was corrected, but some steps still write a name you removed: {0}. Correct those steps too if needed.": "起始文件已修正，但有些步骤仍在使用你去掉的名称：{0}。如有需要，请一并修正。"
 }
