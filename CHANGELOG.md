@@ -5,6 +5,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- *Split the step* in *Edit Steps*: choose which changes come first; the others become the next step. Join them again to
+  change only the order in which they are typed.
+
 ## [1.9.0] - 2026-12-27
 
 ### Added

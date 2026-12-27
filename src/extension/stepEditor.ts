@@ -3,9 +3,10 @@
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { parsePresentation } from '../config/load';
-import { Presentation } from '../config/types';
-import { CorrectionBase, FileChange, StepEdit, availableEdits, correctStepFile, editPresentationFile, locateStep, undoPresentationEdit } from '../presentation/editSteps';
+import { Presentation, Step } from '../config/types';
+import { CorrectionBase, FileChange, StepEdit, availableEdits, correctStepFile, editPresentationFile, locateStep, summarizeOperations, undoPresentationEdit } from '../presentation/editSteps';
 import { Resolution } from '../presentation/improvise';
+import { FileSet } from '../engine/operations';
 import { loadProject } from '../presentation/project';
 import { Revision, correctableFiles } from '../presentation/reviseStep';
 import { t } from '../utilities/l10n';
@@ -49,8 +50,9 @@ export class StepEditor {
         continue;
       }
       current = step;
-      const files = await this.filesOf(root, step);
-      const edit = await promptEdit(presentation, step, files.length > 0);
+      const { project } = await loadProject(root, { configFile: this.controller.configFile() });
+      const files = project?.checkpoints ? correctableFiles(project.checkpoints, step) : [];
+      const edit = await promptEdit(presentation, step, files.length > 0, project?.checkpoints?.states[step]);
       if (edit === 'code') {
         const file = files.length === 1 ? files[0] : await vscode.window.showQuickPick(files, { placeHolder: t('Which file do you want to correct?') });
         if (!file) continue;
@@ -130,11 +132,6 @@ export class StepEditor {
     if (open?.isDirty) throw new Error(t('Save {0} first; it has unsaved changes.', this.controller.configFile()));
   }
 
-  private async filesOf(root: string, step: number): Promise<string[]> {
-    const { project } = await loadProject(root, { configFile: this.controller.configFile() });
-    return project?.checkpoints ? correctableFiles(project.checkpoints, step) : [];
-  }
-
   private async read(root: string): Promise<Presentation> {
     const uri = vscode.Uri.file(path.resolve(root, this.controller.configFile()));
     const { presentation, diagnostics } = parsePresentation(Buffer.from(await vscode.workspace.fs.readFile(uri)).toString('utf8'));
@@ -192,7 +189,7 @@ async function askForResolution(conflicts: Revision['conflicts']): Promise<Resol
   return choice === t('Keep My Correction') ? 'mine' : choice === t('Keep the Later Step') ? 'script' : undefined;
 }
 
-async function promptEdit(presentation: Presentation, index: number, correctable: boolean): Promise<StepEdit | 'code' | undefined> {
+async function promptEdit(presentation: Presentation, index: number, correctable: boolean, start?: FileSet): Promise<StepEdit | 'code' | undefined> {
   const at = locateStep(presentation, index);
   const chapter = presentation.chapters[at.chapter];
   const step = chapter.steps[at.step];
@@ -201,12 +198,13 @@ async function promptEdit(presentation: Presentation, index: number, correctable
     title: [t('$(edit) Change the title'), step.title],
     objective: [t('$(note) Describe the objective'), step.objective],
     merge: [t('$(fold-down) Join with the next step'), chapter.steps[at.step + 1]?.title],
+    split: [t('$(split-horizontal) Split the step'), t('{0} changes', step.operations.length)],
     chapterTitle: [t('$(book) Rename the chapter'), chapter.title],
     splitChapter: [t('$(split-vertical) Start a new chapter here'), undefined],
     joinChapter: [t('$(fold-up) Join with the previous chapter'), presentation.chapters[at.chapter - 1]?.title]
   };
   const picked = await vscode.window.showQuickPick(
-    [...availableEdits(presentation, index), ...(correctable ? (['code'] as const) : [])].map((kind) => ({ label: labels[kind][0], description: labels[kind][1], kind_: kind })),
+    [...availableEdits(presentation, index).filter((kind) => kind !== 'split' || start), ...(correctable ? (['code'] as const) : [])].map((kind) => ({ label: labels[kind][0], description: labels[kind][1], kind_: kind })),
     { title: `${index + 1}. ${step.title}`, placeHolder: t('What do you want to change?') }
   );
   if (!picked) return undefined;
@@ -222,6 +220,7 @@ async function promptEdit(presentation: Presentation, index: number, correctable
     });
     return objective === undefined ? undefined : { kind, step: index, objective };
   }
+  if (kind === 'split') return promptSplit(step, index, start!);
   const title = await vscode.window.showInputBox({
     title: kind === 'title' ? `${index + 1}. ${step.title}` : t('Chapter'),
     prompt: kind === 'title' ? t('Title of the step') : t('Title of the chapter'),
@@ -230,4 +229,22 @@ async function promptEdit(presentation: Presentation, index: number, correctable
     validateInput: (value) => (value.trim() ? undefined : t('Enter a title.'))
   });
   return title?.trim() ? { kind, step: index, title } : undefined;
+}
+
+async function promptSplit(step: Step, index: number, start: FileSet): Promise<StepEdit | undefined> {
+  const icons = { create: 'new-file', delete: 'trash', add: 'diff-added', change: 'diff-modified', remove: 'diff-removed', show: 'eye' };
+  const heading = `${index + 1}. ${step.title}`;
+  const picked = await vscode.window.showQuickPick(
+    summarizeOperations(step, start).map(({ file, kind, line }, position) => ({ label: `$(${icons[kind]}) ${line || file}`, description: line ? file : undefined, position })),
+    { title: heading, placeHolder: t('Check the changes that come first. The others become the next step.'), canPickMany: true, matchOnDescription: true, ignoreFocusOut: true }
+  );
+  if (!picked) return undefined;
+  if (picked.length === 0 || picked.length === step.operations.length) throw new Error(t('Leave at least one change in each of the two steps.'));
+  const title = await vscode.window.showInputBox({
+    title: heading,
+    prompt: t('Title of the new step with the other changes'),
+    ignoreFocusOut: true,
+    validateInput: (value) => (value.trim() ? undefined : t('Enter a title.'))
+  });
+  return title?.trim() ? { kind: 'split', step: index, first: picked.map((item) => item.position), title } : undefined;
 }
