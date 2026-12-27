@@ -446,5 +446,8 @@
   "Title of the new step with the other changes": "新步骤（其余改动）的标题",
   "{0} parts": "共 {0} 个部分",
   "{0} lines": "{0} 行",
-  "These changes cannot be separated: a change in {0} builds on another one.": "这些改动不能分开：{0} 中有改动依赖另一处。"
+  "These changes cannot be separated: a change in {0} builds on another one.": "这些改动不能分开：{0} 中有改动依赖另一处。",
+  "Rename to \"{0}\" There Too": "那里也改为“{0}”",
+  "Rename There Too": "那里也一并改名",
+  "The presentation was changed in the meantime. Correct the remaining steps yourself.": "演示在此期间有改动，请手动修正其余步骤。"
 }

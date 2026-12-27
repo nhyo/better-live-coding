@@ -72,7 +72,7 @@ test('a later change of the same words needs a decision', () => {
 test('names that later steps still use are reported', () => {
   const { presentation, set } = recorded(null, 'const usr = 1;\n', 'const usr = 1;\nconst x = 2;\n', 'const usr = 1;\nconst x = 2;\nlog(usr);\n');
   const { leftovers } = reviseStep(presentation, set, { step: 0, file: 'a.ts', text: 'const user = 1;\n' });
-  assert.deepEqual(leftovers, [{ name: 'usr', steps: [2] }]);
+  assert.deepEqual(leftovers, [{ name: 'usr', steps: [2], renamedTo: 'user' }]);
 });
 
 test('files can be deleted later, and later steps may become empty', () => {
@@ -154,4 +154,55 @@ test('saves of one correction count together and are undone together', async () 
   await undoPresentationEdit(root, again.base.change);
   assert.equal(fs.readFileSync(config, 'utf8'), source);
   await assert.rejects(correctStepFile(root, { ...correction(text), stepId: 'gone' }), /no longer exists/);
+});
+
+test('a new name is used by all later steps on request', () => {
+  const texts = [null, 'const usr = 1;\n', 'const usr = 1;\nlog(usr, usrs);\n', 'const usr = 1;\nlog(usr, usrs, 2);\n', 'const usr = 1;\nlog(usr, usrs, 2); usr;\nend(usr);\n'];
+  const { presentation, set } = recorded(...texts);
+  const { presentation: result, leftovers } = reviseStep(presentation, set, { step: 0, file: 'a.ts', text: 'const account = 1;\n' }, undefined, ['usr']);
+  assert.deepEqual(leftovers, []);
+  assert.deepEqual(versions(result, null), texts.map((text) => text && text.replace(/\busr\b/g, 'account')));
+});
+
+test('renaming follows anchors, columns and other files', () => {
+  const presentation = nonLinearPresentation();
+  const steps = presentation.chapters[0].steps;
+  steps[2].operations.push({ type: 'insertAfter', file: 'page.html', anchor: { text: 'async function upload() {' }, text: '\n    file = 1; go();' });
+  steps[3].operations.push({ type: 'insertBefore', file: 'page.html', anchor: { text: 'go();' }, text: 'file; ' });
+  steps[4].operations.push({ type: 'insertAfter', file: 'page.html', anchor: { regex: 'file; ' }, text: 'x; ' });
+  const start = { 'page.html': PAGE_START, 'server.ts': SERVER_START };
+  const set = buildCheckpoints(presentation, start, {});
+  const text = (set.states[1]['page.html'] as string).replace('file', 'picture');
+  const { presentation: result } = reviseStep(presentation, set, { step: 0, file: 'page.html', text }, undefined, ['file']);
+  const states = buildCheckpoints(result, start, {}).states;
+  states.slice(1).forEach((state, index) => assert.equal(state['page.html'], (set.states[index + 1]['page.html'] as string).replace(/\bfile\b/g, 'picture')));
+  assert.deepEqual(result.chapters[0].steps[1], steps[1]);
+});
+
+test('an unclear new name is not offered', () => {
+  const offer = (texts: string[], text: string) => {
+    const { presentation, set } = recorded('', ...texts);
+    return reviseStep(presentation, set, { step: 0, file: 'a.ts', text }).leftovers.map((item) => item.renamedTo);
+  };
+  assert.deepEqual(offer(['let usr;\n', 'let usr;\nf(usr);\n'], 'let user;\n'), ['user']);
+  assert.deepEqual(offer(['let usr;\n', 'let usr;\nf(usr);\n'], '\n'), [undefined]);
+  assert.deepEqual(offer(['let usr;\n', 'let usr;\nf(usr, user);\n'], 'let user;\n'), [undefined]);
+  assert.deepEqual(offer(['let usr; usr();\n', 'let usr; usr();\nf(usr);\n'], 'let one; two();\n'), [undefined]);
+});
+
+test('random renames change nothing but the name', () => {
+  let seed = 5;
+  const random = (limit: number) => (seed = (seed * 48271) % 2147483647) % limit;
+  const line = () => ['usr();', 'let a = usr;', 'x(usr, usr)', 'end', '  usr', ''][random(6)];
+  for (let round = 0; round < 1000; round += 1) {
+    const texts = ['', 'let usr = 0;\n'];
+    while (texts.length < 6) {
+      const lines = texts[texts.length - 1].split('\n');
+      lines.splice(1 + random(lines.length), random(2), ...Array.from({ length: 1 + random(3) }, line));
+      if (lines.join('\n') !== texts[texts.length - 1]) texts.push(lines.join('\n'));
+    }
+    const { presentation, set } = recorded(...texts);
+    const revised = reviseStep(presentation, set, { step: 0, file: 'a.ts', text: 'let user = 0;\n' }, undefined, ['usr']);
+    if (texts[5].match(/usr/g)!.length > 1) assert.deepEqual(versions(revised.presentation, ''), texts.map((text) => text.replace(/usr/g, 'user')));
+  }
 });

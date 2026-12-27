@@ -155,6 +155,8 @@ export interface CorrectionBase {
   change: FileChange;
   presentation: Presentation;
   checkpoints: CheckpointSet;
+  /** Old names that later steps write with their new name. */
+  rename?: string[];
 }
 
 export type CorrectionResult =
@@ -168,7 +170,7 @@ export type CorrectionResult =
 export async function correctStepFile(
   root: string,
   correction: { stepId: string; file: string; text: string },
-  options: { configFile?: string; base?: CorrectionBase; resolution?: Resolution } = {}
+  options: { configFile?: string; base?: CorrectionBase; resolution?: Resolution; rename?: string[] } = {}
 ): Promise<CorrectionResult> {
   const configFile = options.configFile ?? CONFIG_FILE;
   const target = path.resolve(root, configFile);
@@ -176,17 +178,19 @@ export async function correctStepFile(
   const source = await fs.readFile(target, 'utf8');
   let base = options.base;
   if (base?.change.after !== source) {
+    if (options.rename) throw new Error(t('The presentation was changed in the meantime. Correct the remaining steps yourself.'));
     const { project, diagnostics } = await loadProject(root, { configFile });
     if (!project?.checkpoints) throw new Error(diagnostics.find((item) => item.severity === 'error')?.message ?? t('unknown error'));
     base = { change: { before: source, after: source }, presentation: project.presentation, checkpoints: project.checkpoints };
   }
   const { presentation, checkpoints } = base;
+  const rename = [...(base.rename ?? []), ...(options.rename ?? [])];
   const step = checkpoints.steps.findIndex((flat) => flat.step.id === correction.stepId);
   if (step < 0) throw new Error(t('This step no longer exists.'));
   let text = base.change.before;
   let leftovers: Revision['leftovers'] = [];
   if (normalizeEol(correction.text) !== checkpoints.states[step + 1][correction.file]) {
-    const revision = reviseStep(presentation, checkpoints, { step, file: correction.file, text: correction.text }, options.resolution);
+    const revision = reviseStep(presentation, checkpoints, { step, file: correction.file, text: correction.text }, options.resolution, rename);
     if (revision.conflicts.length > 0 && !options.resolution) return { status: 'conflict', conflicts: revision.conflicts };
     const failure = validatePresentationObject(revision.presentation).diagnostics.find((item) => item.severity === 'error');
     if (failure) throw new Error(failure.message);
@@ -194,7 +198,7 @@ export async function correctStepFile(
     leftovers = revision.leftovers;
   }
   if (text !== source) await write(root, target, text, configFile);
-  return { status: 'saved', base: { ...base, change: { before: base.change.before, after: text } }, step, leftovers };
+  return { status: 'saved', base: { ...base, rename, change: { before: base.change.before, after: text } }, step, leftovers };
 }
 
 function serialize(source: string, presentation: Presentation): string {
