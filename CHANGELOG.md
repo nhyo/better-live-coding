@@ -5,6 +5,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-27
+
 ### Added
 
 - *Split the step* also divides new files and large pieces of code, block by block: functions, the methods of a class and other
@@ -138,6 +140,7 @@ All notable changes to this project are documented here. The format follows
 - Example: Basic TypeScript.
 - Unit, headless replay and VS Code integration tests; CI on Windows and Linux; tag-based VSIX releases.
 
+[1.11.0]: https://github.com/nhyo/better-live-coding/releases/tag/v1.11.0
 [1.10.0]: https://github.com/nhyo/better-live-coding/releases/tag/v1.10.0
 [1.9.0]: https://github.com/nhyo/better-live-coding/releases/tag/v1.9.0
 [1.8.0]: https://github.com/nhyo/better-live-coding/releases/tag/v1.8.0
