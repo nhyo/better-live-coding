@@ -48,6 +48,12 @@
         "category": "Better Live Coding"
       },
       {
+        "command": "betterLiveCoding.importCommits",
+        "title": "%command.importCommits%",
+        "category": "Better Live Coding",
+        "icon": "$(git-commit)"
+      },
+      {
         "command": "betterLiveCoding.startRecording",
         "title": "%command.startRecording%",
         "category": "Better Live Coding",
@@ -357,6 +363,10 @@
     },
     "menus": {
       "commandPalette": [
+        {
+          "command": "betterLiveCoding.importCommits",
+          "when": "!betterLiveCoding.recording && !betterLiveCoding.presentationMode"
+        },
         {
           "command": "betterLiveCoding.startRecording",
           "when": "!betterLiveCoding.recording"

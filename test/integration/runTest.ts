@@ -5,9 +5,10 @@
  *
  *   VSCODE_EXECUTABLE=/path/to/code node out/test/integration/runTest.js
  *
- * Pass `basic-typescript` or `recording` to run only one of the suites.
+ * Pass `basic-typescript`, `recording` or `git-import` to run only one of the suites.
  * Without VSCODE_EXECUTABLE, @vscode/test-electron downloads a stable build.
  */
+import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -21,6 +22,37 @@ function copyTree(from: string, to: string): void {
     if (entry.isDirectory()) copyTree(source, target);
     else fs.writeFileSync(target, fs.readFileSync(source));
   }
+}
+
+/** A repository whose subfolder `packages/demo` is opened; `expected.json` tells the suite what each commit contains. */
+function createRepository(root: string): string {
+  const demo = path.join(root, 'packages', 'demo');
+  fs.mkdirSync(demo, { recursive: true });
+  const git = (...args: string[]) =>
+    execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd: root, stdio: ['ignore', 'pipe', 'ignore'] })
+      .toString()
+      .trim();
+  const commits: { hash: string; app: string }[] = [];
+  const commit = (message: string, app: string) => {
+    fs.writeFileSync(path.join(demo, 'app.ts'), app);
+    git('add', '-A');
+    git('commit', '-q', '-m', message);
+    commits.push({ hash: git('rev-parse', 'HEAD'), app });
+  };
+  git('init', '-q');
+  fs.writeFileSync(path.join(root, '.gitignore'), 'expected.json\n');
+  fs.writeFileSync(path.join(demo, 'helper.ts'), 'export const help = () => 1;\nexport const more = () => 2;\n');
+  commit('Start', 'const first = 1;\n\nconsole.log(first);\n');
+  fs.writeFileSync(path.join(demo, 'logo.png'), Buffer.from([0x89, 0x50, 0, 1]));
+  fs.writeFileSync(path.join(demo, '.env'), 'API_TOKEN=never-read-me\n');
+  fs.writeFileSync(path.join(root, 'outside.ts'), 'export {};\n');
+  commit('Add a second value\n\nDetails that are not part of the title', 'const first = 1;\nconst second = 2;\n\nconsole.log(first);\n');
+  fs.renameSync(path.join(demo, 'helper.ts'), path.join(demo, 'tools.ts'));
+  commit('Rename the helper', 'const first = 1;\nconst second = 2;\n\nconsole.log(first); // help\n');
+  commit('Not chosen', '// demo\nconst first = 1;\nconst second = 2;\n\nconsole.log(first); // help\n');
+  commit('Print both', '// demo\nconst first = 1;\nconst second = 2;\n\nconsole.log(first, second);\n');
+  fs.writeFileSync(path.join(root, 'expected.json'), JSON.stringify({ commits, status: git('status', '--porcelain') }));
+  return demo;
 }
 
 async function main(): Promise<void> {
@@ -49,6 +81,7 @@ async function main(): Promise<void> {
   }
   fs.mkdirSync(path.join(workspace, 'recording'), { recursive: true });
   fs.writeFileSync(path.join(workspace, 'recording', 'app.ts'), 'const first = 1;\n\nconsole.log(first);\n');
+  const folders: Record<string, string> = { 'git-import': createRepository(path.join(workspace, 'git-import')) };
   const userData = path.join(temp, 'user-data');
   fs.mkdirSync(path.join(userData, 'User'), { recursive: true });
   // Aggressive save participants: they must NOT change checkpointed files.
@@ -75,7 +108,7 @@ async function main(): Promise<void> {
     )
   );
   let exitCode = 0;
-  const suites: Record<string, string> = { 'basic-typescript': 'suite.js', recording: 'recordingSuite.js' };
+  const suites: Record<string, string> = { 'basic-typescript': 'suite.js', recording: 'recordingSuite.js', 'git-import': 'gitSuite.js' };
   const selected = process.argv.slice(2);
   for (const [name, suite] of Object.entries(suites)) {
     if (selected.length > 0 && !selected.includes(name)) continue;
@@ -87,7 +120,7 @@ async function main(): Promise<void> {
       extensionTestsPath: path.join(__dirname, suite),
       extensionTestsEnv: { BLC_EXAMPLE: name },
       launchArgs: [
-        path.join(workspace, name),
+        folders[name] ?? path.join(workspace, name),
         '--user-data-dir',
         userData,
         '--extensions-dir',

@@ -34,6 +34,11 @@ const CONTEXT_RECORDING = 'betterLiveCoding.recording';
 /** Delay between an edit and its appearance in the recording panel. */
 const LIVE_DELAY_MS = 300;
 
+export function recordingExclude(): string[] {
+  const value = vscode.workspace.getConfiguration('betterLiveCoding').get<unknown>('recordingExclude');
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : DEFAULT_RECORDING_EXCLUDE;
+}
+
 export class Recorder implements vscode.Disposable {
   private recording: Recording | undefined;
   private root: string | undefined;
@@ -133,7 +138,7 @@ export class Recorder implements vscode.Disposable {
         if (choice !== t('Start Recording')) return;
       }
       await this.saveEditors(path.resolve(root, workingDirectory));
-      const { recording, skipped } = await startRecording(root, { workingDirectory, exclude: this.exclude(), configFile });
+      const { recording, skipped } = await startRecording(root, { workingDirectory, exclude: recordingExclude(), configFile });
       this.recording = recording;
       this.root = root;
       this.live = { files: recording.initial, skipped };
@@ -204,21 +209,25 @@ export class Recorder implements vscode.Disposable {
           ? title
           : await vscode.window.showInputBox({ title: t('Finish Recording'), prompt: t('Title of the presentation'), value: path.basename(this.root!), validateInput: required });
       if (!name) return;
-      const steps = this.stepCount;
-      const root = this.root!;
-      const configFile = this.controller.configFile();
-      const result = await finishRecording(root, this.recording!, name.trim(), configFile);
-      this.clear();
-      await this.refresh();
-      await this.controller.refreshAvailability();
-      this.controller.output.appendLine(`Recording finished: ${steps} step(s), wrote ${result.written.join(', ')}.`);
-      if (result.backups.length > 0) this.controller.output.appendLine(`  Previous files kept as ${result.backups.join(', ')}.`);
-      const message = t('Created a presentation with {0} step(s).{1}', steps, result.backups.length > 0 ? t(' The previous one was kept as {0}.', result.backups[0]) : '');
-      // Not awaited: the command is done, the buttons are optional follow-ups.
-      void vscode.window.showInformationMessage(message, t('Play from the Beginning'), t('Open presentation.json')).then(async (choice) => {
-        if (choice === t('Play from the Beginning')) await vscode.commands.executeCommand('betterLiveCoding.restartAll');
-        if (choice === t('Open presentation.json')) await vscode.commands.executeCommand('vscode.open', vscode.Uri.file(path.join(root, configFile)));
-      });
+      await this.publish(this.root!, this.recording!, name.trim());
+    });
+  }
+
+  /** Writes the presentation of a finished recording and offers to play it. `note` is added to the message. */
+  async publish(root: string, recording: Recording, title: string, note = ''): Promise<void> {
+    const steps = recording.steps.length;
+    const configFile = this.controller.configFile();
+    const result = await finishRecording(root, recording, title, configFile);
+    this.clear();
+    await this.refresh();
+    await this.controller.refreshAvailability();
+    this.controller.output.appendLine(`Presentation "${title}" created: ${steps} step(s), wrote ${result.written.join(', ')}.`);
+    if (result.backups.length > 0) this.controller.output.appendLine(`  Previous files kept as ${result.backups.join(', ')}.`);
+    const message = t('Created a presentation with {0} step(s).{1}', steps, (result.backups.length > 0 ? t(' The previous one was kept as {0}.', result.backups[0]) : '') + note);
+    // Not awaited: the command is done, the buttons are optional follow-ups.
+    void vscode.window.showInformationMessage(message, t('Play from the Beginning'), t('Open presentation.json')).then(async (choice) => {
+      if (choice === t('Play from the Beginning')) await vscode.commands.executeCommand('betterLiveCoding.restartAll');
+      if (choice === t('Open presentation.json')) await vscode.commands.executeCommand('vscode.open', vscode.Uri.file(path.join(root, configFile)));
     });
   }
 
@@ -306,11 +315,6 @@ export class Recorder implements vscode.Disposable {
     if (!target) return undefined;
     if (!isInside(folder.uri.fsPath, target.fsPath)) throw new Error(t('The folder must be inside the workspace folder.'));
     return path.relative(folder.uri.fsPath, target.fsPath).replace(/\\/g, '/') || '.';
-  }
-
-  private exclude(): string[] {
-    const value = vscode.workspace.getConfiguration('betterLiveCoding').get<unknown>('recordingExclude');
-    return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : DEFAULT_RECORDING_EXCLUDE;
   }
 
   // ----------------------------------------------------------- live changes

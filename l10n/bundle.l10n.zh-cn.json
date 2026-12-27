@@ -332,5 +332,22 @@
   "Keep My Edits": "保留我的修改",
   "(no file)": "（没有此文件）",
   "(empty)": "（空）",
-  "Your edits are kept: {0}": "已保留你的修改：{0}"
+  "Your edits are kept: {0}": "已保留你的修改：{0}",
+  "Exit presentation mode before creating a presentation.": "请先退出演示模式，再生成演示。",
+  "A recording is in progress. Finish or discard it first.": "正在录制中，请先完成或放弃录制。",
+  "Open a project folder with a Git repository first.": "请先打开一个包含 Git 仓库的项目文件夹。",
+  "This repository needs at least two commits: the first one is only a starting point.": "仓库至少需要两个提交：第一个提交只能作为起点。",
+  "Create Presentation from Git Commits": "从 Git 提交生成演示",
+  "Reading commits": "正在读取提交",
+  "The chosen commits contain no text changes that can be presented.": "所选提交中没有可以演示的文本改动。",
+  "Some of these files have changes that are not committed.": "其中一些文件有尚未提交的修改。",
+  "Playing the presentation overwrites them. Commit or stash them first:\n{0}": "播放演示会覆盖这些修改，请先提交或暂存（stash）：\n{0}",
+  "Create Anyway": "仍然生成",
+  " {0} file(s) were left out, see Output › Better Live Coding.": " 有 {0} 个文件未导入，详见“输出 › Better Live Coding”。",
+  "Git is not available in VS Code. Install Git and check the setting \"git.enabled\".": "VS Code 中无法使用 Git。请安装 Git，并检查设置“git.enabled”。",
+  "Choose the repository": "选择仓库",
+  "No Git repository found in {0}. If the Source Control view offers to open one, do that first.": "在 {0} 中没有找到 Git 仓库。如果“源代码管理”视图提示可以打开仓库，请先在那里打开。",
+  "{0} file(s) · +{1} −{2} lines": "{0} 个文件 · +{1} −{2} 行",
+  "Check the commits to present, each becomes a step. Commits in between join the next checked one.": "勾选要演示的提交，每个变成一步；中间未勾选的提交会并入下一个勾选的步骤。",
+  "These commits change too many files to present. Choose fewer commits.": "这些提交改动的文件太多，无法演示。请少选一些提交。"
 }

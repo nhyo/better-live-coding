@@ -14,6 +14,7 @@ It is technology-independent: no framework or file layout is built into the exte
 ## Features
 
 - **Recording mode** – write the code once, mark each finished step, and get a playable presentation without editing JSON.
+- **From Git commits** – check a few commits and each one becomes a step.
 - **Semantic steps** – one Enter = one meaningful unit (a state group, a UI block, a function, an endpoint), even when
   it touches several files. Chapters and steps show as `Stage 2 · Step 3/6`.
 - **Ten operation types** – `insertBefore`, `insertAfter`, `replace`, `delete`, `createFile`, `deleteFile`,
@@ -75,6 +76,28 @@ Recording saves and reads the text files of the chosen folder and stores a copy 
 until you finish or discard it. Environment files, credentials, `node_modules` and VCS folders are never recorded;
 build output and lock files are ignored through `betterLiveCoding.recordingExclude`. Binary files, non-UTF-8 files and
 files over 512 KB are skipped and listed in the output panel.
+
+## Create a presentation from Git commits
+
+If the code already exists in Git, you do not have to write it again:
+
+1. Open the project and run **Better Live Coding: Create Presentation from Git Commits**, or use the button in the
+   Recording panel.
+2. Check the commits to present and enter a title. Each checked commit becomes a step named after the first line of its
+   message. Commits in between that you do not check join the next checked one.
+3. Choose *Play from the Beginning*.
+
+The list shows the latest 200 commits of the current branch; merged branches appear as their merge commit. The first commit
+of a repository is only a starting point. Small commits make good steps: a commit with hundreds of new lines is typed line
+by line. If the workspace is a subfolder of the repository, only files in that subfolder are used.
+
+Playing rewrites the presented files with their older versions, so **commit or stash your work first**; you are warned if one
+of these files has uncommitted changes when you create the presentation. If you did not check the latest commit, the files
+stay at the last checked one after the presentation; discard the changes in the Source Control view to get your current code back.
+
+The same files are left out as in a recording: environment files, credentials, build output, lock files, binary files and
+files over 512 KB, plus links, submodules and Git LFS files. The history is read through VS Code's built-in Git extension;
+your branches, commits and staged changes are not changed.
 
 ## Quick start by hand (3 minutes)
 
@@ -205,6 +228,7 @@ Disable with `betterLiveCoding.editorEffects: false` or `"effects": { "auto": fa
 | --- | --- |
 | Better Live Coding: Initialize Presentation | |
 | Better Live Coding: Start Recording | |
+| Better Live Coding: Create Presentation from Git Commits | |
 | Better Live Coding: Record Step | `Ctrl+Alt+N` / `Cmd+Alt+N` (while recording) |
 | Better Live Coding: Undo Last Recorded Step | |
 | Better Live Coding: Finish Recording | |
@@ -314,7 +338,7 @@ escapes, missing and ambiguous anchors, every operation type, multi-operation tr
 state machine, double-Enter protection, pause/resume, skip, restart, checkpoint restore, unexpected-modification
 detection, LF/CRLF, save-without-formatting, own-edit suppression, deterministic Human Mode, both paces and their
 automatic classification, final-directory validation, untouched undeclared files and `.env.local` isolation. The
-integration suites drive the example and a recording end-to-end in a real VS Code with aggressive save participants enabled. CI runs
+integration suites drive the example, a recording and a Git import end-to-end in a real VS Code with aggressive save participants enabled. CI runs
 everything on Windows and Linux.
 
 ## Architecture
@@ -337,7 +361,7 @@ The engine never imports `vscode`; the same code runs in tests, in headless repl
 
 Better Live Coding works offline. It has no telemetry, makes no network requests, does not upload or share source code,
 does not run shell commands, never reads `.env*` files or credentials, never writes files that the
-presentation does not declare (and reads them only when you record or compare folders), never logs environment variables, and rejects paths that escape the workspace. See
+presentation does not declare (and reads them only when you record, compare folders or import commits), never logs environment variables, and rejects paths that escape the workspace. See
 [SECURITY.md](SECURITY.md).
 
 ## Known limitations
