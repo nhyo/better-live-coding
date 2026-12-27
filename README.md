@@ -40,11 +40,11 @@ It is technology-independent: no framework or file layout is built into the exte
 
 ## Installation
 
-Download `better-live-coding-1.12.0.vsix` from the
+Download `better-live-coding-1.13.0.vsix` from the
 [latest release](https://github.com/nhyo/better-live-coding/releases/latest), then:
 
 ```bash
-code --install-extension better-live-coding-1.12.0.vsix
+code --install-extension better-live-coding-1.13.0.vsix
 ```
 
 or use *Extensions → … → Install from VSIX…*. Requires VS Code 1.90 or newer.

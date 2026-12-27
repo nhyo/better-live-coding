@@ -5,6 +5,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.13.0] - 2026-12-27
+
 ### Added
 
 - *Correct the starting files* in *Edit Steps*: fix a mistake that was there before the first step. The steps are adapted, as with
@@ -151,6 +153,7 @@ All notable changes to this project are documented here. The format follows
 - Example: Basic TypeScript.
 - Unit, headless replay and VS Code integration tests; CI on Windows and Linux; tag-based VSIX releases.
 
+[1.13.0]: https://github.com/nhyo/better-live-coding/releases/tag/v1.13.0
 [1.12.0]: https://github.com/nhyo/better-live-coding/releases/tag/v1.12.0
 [1.11.0]: https://github.com/nhyo/better-live-coding/releases/tag/v1.11.0
 [1.10.0]: https://github.com/nhyo/better-live-coding/releases/tag/v1.10.0
