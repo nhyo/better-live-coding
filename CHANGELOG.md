@@ -5,6 +5,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Saving a change of the steps or a recorded step no longer fails on Windows when another program, such as a virus scanner,
+  reads the file at that moment.
+
 ## [1.15.0] - 2026-12-27
 
 ### Added

@@ -16,6 +16,7 @@ import { generateCheckpointFiles } from '../checkpoints/generate';
 import { CONFIG_DIRECTORY, CONFIG_FILE, validatePresentationObject } from '../config/load';
 import { Operation, Presentation } from '../config/types';
 import { FileSet } from '../engine/operations';
+import { renameWhenFree, replaceFile } from '../utilities/replaceFile';
 import { isInside, isSensitivePath, normalizeRelativePath } from '../utilities/paths';
 import { Eol, decodeText, detectEol, normalizeEol } from '../utilities/text';
 import { candidateOperationsForFile, diffLines } from './candidates';
@@ -310,8 +311,7 @@ async function saveRecording(root: string, recording: Recording): Promise<void> 
   const target = path.join(root, RECORDING_FILE);
   await fs.mkdir(path.dirname(target), { recursive: true });
   // Replace atomically: a crash while saving must not lose the steps recorded so far.
-  await fs.writeFile(`${target}.tmp`, `${JSON.stringify(recording)}\n`, 'utf8');
-  await fs.rename(`${target}.tmp`, target);
+  await replaceFile(target, `${JSON.stringify(recording)}\n`);
 }
 
 export async function startRecording(
@@ -395,7 +395,7 @@ async function moveToBackup(root: string, file: string): Promise<string | undefi
   for (let index = 1; ; index += 1) {
     const backup = path.posix.join(dir, `${name}.backup-${index}${ext}`);
     if (await exists(path.join(root, backup))) continue;
-    await fs.rename(path.join(root, file), path.join(root, backup));
+    await renameWhenFree(path.join(root, file), path.join(root, backup));
     return backup;
   }
 }

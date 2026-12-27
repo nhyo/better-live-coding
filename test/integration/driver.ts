@@ -20,8 +20,15 @@ const KEYS: Record<string, [code: string, virtual: number, text?: string]> = {
   Enter: ['Enter', 13, '\r'],
   Escape: ['Escape', 27],
   F1: ['F1', 112],
+  End: ['End', 35],
   a: ['KeyA', 65],
-  s: ['KeyS', 83]
+  h: ['KeyH', 72],
+  p: ['KeyP', 80],
+  q: ['KeyQ', 81],
+  r: ['KeyR', 82],
+  s: ['KeyS', 83],
+  '.': ['Period', 190],
+  ',': ['Comma', 188]
 };
 
 export const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -32,7 +39,8 @@ export class Window {
 
   private constructor(
     private readonly process: ChildProcess,
-    private readonly socket: Socket
+    private readonly socket: Socket,
+    private readonly port: string
   ) {
     socket.onmessage = ({ data }) => {
       const { id, result, error } = JSON.parse(data);
@@ -54,14 +62,12 @@ export class Window {
     const child = spawn(executable, [...args, '--user-data-dir', userData, '--remote-debugging-port=0', '--no-sandbox', '--disable-gpu-sandbox', '--disable-updates'], { env, stdio: 'ignore' });
     const portFile = path.join(userData, 'DevToolsActivePort');
     try {
+      let port = '';
       const target = await until(async () => {
-        const port = fs.readFileSync(portFile, 'utf8').split('\n')[0].trim();
-        const pages = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()) as { type: string; url: string; webSocketDebuggerUrl: string }[];
-        return pages.find((page) => page.type === 'page' && page.url.includes('workbench'));
+        port = fs.readFileSync(portFile, 'utf8').split('\n')[0].trim();
+        return (await targets(port)).find((page) => page.type === 'page' && page.url.includes('workbench'));
       }, 'the window opens', 60_000);
-      const socket: Socket = new (globalThis as unknown as { WebSocket: new (url: string) => Socket }).WebSocket(target.webSocketDebuggerUrl);
-      await new Promise<void>((resolve) => (socket.onopen = resolve));
-      return new Window(child, socket);
+      return new Window(child, await connect(target), port);
     } catch (error) {
       child.kill();
       throw error;
@@ -98,9 +104,9 @@ export class Window {
 
   // ------------------------------------------------------------------- input
 
-  async press(key: string, ctrl = false): Promise<void> {
+  async press(key: string, ctrl = false, alt = false): Promise<void> {
     const [code, virtual, text] = KEYS[key];
-    const event = { key, code, windowsVirtualKeyCode: virtual, modifiers: !ctrl ? 0 : process.platform === 'darwin' ? 4 : 2 };
+    const event = { key, code, windowsVirtualKeyCode: virtual, modifiers: (alt ? 1 : 0) + (!ctrl ? 0 : process.platform === 'darwin' ? 4 : 2) };
     await this.call('Input.dispatchKeyEvent', { type: text && !ctrl ? 'keyDown' : 'rawKeyDown', ...event, ...(text && !ctrl ? { text } : {}) });
     await this.call('Input.dispatchKeyEvent', { type: 'keyUp', ...event });
   }
@@ -126,8 +132,61 @@ export class Window {
       last = JSON.stringify(at);
       return same ? at : undefined;
     }, `"${text}" (${selector}) can be clicked`);
+    await this.clickAt(x, y);
+  }
+
+  private async clickAt(x: number, y: number): Promise<void> {
     await this.call('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
     for (const type of ['mousePressed', 'mouseReleased']) await this.call('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+  }
+
+  // ------------------------------------------------------------------ webviews
+
+  /** Webviews are pages of their own. Runs `expression`, which can use `page`, in all of them. */
+  private async inWebviews<T>(expression: string): Promise<{ url: string; value: T }[]> {
+    const results: { url: string; value: T }[] = [];
+    for (const target of (await targets(this.port)).filter((item) => item.url.startsWith('vscode-webview:'))) {
+      const socket = await connect(target);
+      try {
+        const answer = new Promise<T | undefined>((resolve) => {
+          socket.onmessage = ({ data }) => resolve(JSON.parse(data).result?.result?.value);
+          socket.onclose = () => resolve(undefined);
+        });
+        const code = `(() => { const page = document.querySelector('iframe#active-frame')?.contentDocument; return page?.body ? ${expression} : undefined; })()`;
+        socket.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression: code, returnByValue: true } }));
+        const value = await answer;
+        if (value !== undefined) results.push({ url: target.url, value });
+      } finally {
+        socket.close();
+      }
+    }
+    return results;
+  }
+
+  seeInPanel(text: string): Promise<string> {
+    return until(async () => (await this.inWebviews<string>('page.body.innerText')).find(({ value }) => value.includes(text))?.value, `"${text}" is shown in a panel`);
+  }
+
+  async clickInPanel(link: string): Promise<void> {
+    const find = `(() => {
+      const item = [...page.querySelectorAll('a')].find((element) => element.textContent === ${JSON.stringify(link)});
+      item?.scrollIntoView({ block: 'nearest' });
+      const box = item?.getBoundingClientRect();
+      return box && box.width > 0 ? [box.x + box.width / 2, box.y + box.height / 2] : undefined;
+    })()`;
+    let last = '';
+    const [x, y] = await until(async () => {
+      const [found] = await this.inWebviews<[number, number]>(find);
+      const frame = found && (await this.evaluate<[number, number] | undefined>(`(() => {
+        const box = [...document.querySelectorAll('iframe')].find((item) => item.src === ${JSON.stringify(found.url)})?.getBoundingClientRect();
+        return box && box.width > 0 ? [box.x, box.y] : undefined;
+      })()`));
+      const at: [number, number] | undefined = frame && [frame[0] + found.value[0], frame[1] + found.value[1]];
+      const same = at !== undefined && JSON.stringify(at) === last;
+      last = JSON.stringify(at);
+      return same ? at : undefined;
+    }, `the link "${link}" can be clicked`);
+    await this.clickAt(x, y);
   }
 
   // ------------------------------------------------------------- VS Code parts
@@ -195,6 +254,25 @@ export class Window {
   async clickNotification(button: string): Promise<void> {
     await this.click('.notifications-toasts .monaco-button', button);
   }
+}
+
+interface Target {
+  type: string;
+  url: string;
+  webSocketDebuggerUrl: string;
+}
+
+async function targets(port: string): Promise<Target[]> {
+  return (await (await fetch(`http://127.0.0.1:${port}/json`)).json()) as Target[];
+}
+
+async function connect(target: Target): Promise<Socket> {
+  const socket: Socket = new (globalThis as unknown as { WebSocket: new (url: string) => Socket }).WebSocket(target.webSocketDebuggerUrl);
+  await new Promise<void>((resolve, reject) => {
+    socket.onopen = resolve;
+    socket.onclose = () => reject(new Error('The window did not answer.'));
+  });
+  return socket;
 }
 
 export async function until<T>(check: () => Promise<T | undefined> | T | undefined, label: string, timeout = TIMEOUT_MS): Promise<T> {

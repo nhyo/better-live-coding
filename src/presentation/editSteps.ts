@@ -12,6 +12,7 @@ import { generateCheckpointFiles } from '../checkpoints/generate';
 import { CONFIG_FILE, parsePresentation, validatePresentationObject } from '../config/load';
 import { Presentation, Step } from '../config/types';
 import { FileSet, applyStep } from '../engine/operations';
+import { replaceFile } from '../utilities/replaceFile';
 import { isInside } from '../utilities/paths';
 import { t } from '../utilities/l10n';
 import { BOM, applyEol, normalizeEol } from '../utilities/text';
@@ -372,7 +373,6 @@ async function writeChange(root: string, { before, after, start }: FileChange, t
 }
 
 async function write(root: string, target: string, text: string, configFile: string): Promise<void> {
-  await fs.writeFile(`${target}.tmp`, text, 'utf8');
-  await fs.rename(`${target}.tmp`, target);
+  await replaceFile(target, text);
   if (await exists(path.join(root, MANIFEST))) await generateCheckpointFiles(root, { configFile });
 }

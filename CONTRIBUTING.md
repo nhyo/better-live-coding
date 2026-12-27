@@ -27,7 +27,8 @@ npm run scan
 npm run package
 ```
 
-`npm run test:integration` launches a real VS Code (set `VSCODE_EXECUTABLE` to use a local installation).
+`npm run test:integration` launches a real VS Code (set `VSCODE_EXECUTABLE` to use a local installation,
+or `VSCODE_VERSION` to download that version).
 `npm run test:ui` does the same with an ordinary window and answers the dialogs, lists and messages with keys and clicks,
 which VS Code does not allow in extension host tests.
 
