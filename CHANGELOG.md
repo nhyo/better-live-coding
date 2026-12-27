@@ -5,6 +5,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- *Edit Steps* can record new steps after any step, or before the first one. They are added to the presentation, and the steps
+  after them are adapted.
+
 ## [1.14.0] - 2026-12-27
 
 ### Added

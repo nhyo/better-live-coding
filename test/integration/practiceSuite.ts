@@ -5,19 +5,20 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 
 interface Api {
+  recorder: { isRecording: boolean; startInsertion(root: string, after: number, confirmed?: boolean): Promise<void>; record(title: string): Promise<void>; finish(): Promise<void> };
   stepEditor: { apply(root: string, edit: object): Promise<void>; undo(root: string): Promise<void>; remove(root: string, step: number, resolution?: string): Promise<void>; openCode(root: string, step: number, file: string): Promise<void>; renameLater(target: object, text: string, names: string[]): Promise<void> };
   handoutExporter: { create(root: string): Promise<string> };
   controller: {
     presenting: boolean;
     speed: number;
     practice: { hint: number; files: { file: string; kind: string }[] };
-    session?: { steps: { step: { title: string; objective?: string } }[]; running: boolean; machine: { completedSteps: number } };
+    session?: { steps: { step: { title: string; objective?: string } }[]; running: boolean; restore(index: number): Promise<string[]>; machine: { completedSteps: number } };
   };
 }
 
 export async function run(): Promise<void> {
   const log = (message: string) => console.log(`  [practice] ${message}`);
-  const { controller, stepEditor, handoutExporter } = (await vscode.extensions.getExtension('better-live-coding.better-live-coding')!.activate()) as Api;
+  const { controller, recorder, stepEditor, handoutExporter } = (await vscode.extensions.getExtension('better-live-coding.better-live-coding')!.activate()) as Api;
   const root = vscode.workspace.workspaceFolders![0].uri.fsPath;
   const app = path.join(root, 'app.ts');
   const command = (name: string) => vscode.commands.executeCommand(`betterLiveCoding.${name}`);
@@ -104,6 +105,37 @@ export async function run(): Promise<void> {
   await wait(() => !start.getText().includes('intro'), 'the starting file follows the undo');
   await vscode.window.tabGroups.close(opened);
   log('✓ a starting file was corrected by saving it, and restored');
+
+  const start0 = fs.readFileSync(app, 'utf8');
+  await recorder.startInsertion(root, 0, true);
+  assert.equal(recorder.isRecording, true);
+  assert.match(fs.readFileSync(app, 'utf8'), /second = 2/, 'the files show the end of the first step');
+  await assert.rejects(stepEditor.apply(root, { kind: 'merge', step: 0 }), /recording new steps/);
+  const typing = await vscode.window.showTextDocument(vscode.Uri.file(app));
+  assert.ok(await typing.edit((builder) => builder.insert(new vscode.Position(2, 0), 'const third = 3;\n')));
+  await recorder.record('Add a third value');
+  fs.writeFileSync(path.join(root, 'notes.md'), 'notes\n');
+  await recorder.record('Take notes');
+  await recorder.finish();
+  assert.equal(recorder.isRecording, false);
+  assert.ok(!fs.existsSync(path.join(root, '.better-live-coding', 'recording.json')));
+  const longer = await handoutExporter.create(root);
+  assert.match(longer, /### 2\. Add a third value\n/);
+  assert.match(longer, /### 3\. Take notes\n/);
+  assert.match(longer, /third = 3;[^]*log\(first, second\)/);
+  await command('start');
+  assert.equal(done(), 3, 'the presentation continues after the new steps');
+  while (done() < 5) await command('nextStep');
+  assert.equal(fs.readFileSync(app, 'utf8'), 'const first = 1;\nconst second = 2;\nconst third = 3;\n\nconsole.log(first, second);\n');
+  await controller.session!.restore(0);
+  assert.equal(fs.readFileSync(app, 'utf8'), start0);
+  assert.ok(!fs.existsSync(path.join(root, 'notes.md')));
+  await command('exit');
+  await stepEditor.undo(root);
+  assert.equal(fs.readFileSync(config, 'utf8'), original, 'the new steps are taken back');
+  assert.equal(fs.readFileSync(snapshot, 'utf8'), recorded);
+  await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+  log('✓ new steps were recorded in the middle, played and taken back');
 
   await command('startPractice');
   assert.equal(controller.session!.steps[0].step.objective, 'Declare second');

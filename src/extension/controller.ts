@@ -13,6 +13,7 @@ import { generateCandidateFile, generateCheckpointFiles } from '../checkpoints/g
 import { estimateSteps } from '../engine/estimate';
 import { SPEEDS, playbackClock } from '../engine/host';
 import { PacingSettings, resolvePacing } from '../engine/pacing';
+import { hasStoredStart } from '../presentation/editSteps';
 import { MANIFEST, Project, formatDiagnostic, loadProject, validateProject } from '../presentation/project';
 import { PreviewState, formatDuration, statusText } from '../presentation/preview';
 import { NextResult, PresentationSession, SavedSession, SessionStore } from '../presentation/session';
@@ -448,6 +449,39 @@ export class Controller implements vscode.Disposable {
     if (this.practicing) await this.updatePractice(true);
     this.updateStatus();
     this.refreshPreview();
+  }
+
+  /**
+   * Brings the working files to a checkpoint without starting the presentation. `confirmed` skips the
+   * question. Undefined when the user declined.
+   */
+  async goTo(root: string, index: number, confirmed = false): Promise<Project | undefined> {
+    const { project, diagnostics } = await loadProject(root, { configFile: this.configFile() });
+    if (!project?.checkpoints) throw new Error(diagnostics.find((item) => item.severity === 'error')?.message ?? t('unknown error'));
+    if (!project.workingDirectoryExists) throw new Error(t('Working directory "{0}" does not exist.', project.presentation.workspace?.workingDirectory));
+    if (!hasStoredStart(project)) throw new Error(t('Run "Better Live Coding: Generate Checkpoints" first, while the files are in their starting state.'));
+    const host = new VscodeHost(project.workingDirectory, () => undefined, this.output);
+    const session = new PresentationSession({ presentation: project.presentation, checkpoints: project.checkpoints, host, clock: playbackClock(() => this.speed), settings: this.pacing() });
+    const files = await session.filesChangedBy(index);
+    const unsaved = files.find((file) => vscode.workspace.textDocuments.some((document) => document.isDirty && host.relative(document.uri) === file));
+    if (unsaved) throw new Error(t('Save {0} first; it has unsaved changes.', unsaved));
+    if (files.length > 0 && !confirmed) {
+      const unknown = (await session.detectCheckpoint()).index === -1;
+      const choice = await vscode.window.showWarningMessage(
+        t('Switch your files to the state at this point?'),
+        {
+          modal: true,
+          detail: [
+            ...(unknown ? [t('They contain code that is not part of the presentation. It will be lost unless you commit or copy it first.')] : []),
+            t('Files that will be rewritten:\n{0}', files.map((file) => `• ${file}`).join('\n'))
+          ].join('\n\n')
+        },
+        t('Switch Files')
+      );
+      if (choice !== t('Switch Files')) return undefined;
+    }
+    await session.restore(index);
+    return project;
   }
 
   async exit(): Promise<void> {

@@ -119,7 +119,7 @@ export class RecordingView implements vscode.TreeDataProvider<RecordingNode>, vs
         const item = new vscode.TreeItem(record ? t('Record this step…') : t('Finish recording…'), None);
         item.id = `action:${node.action}`;
         item.iconPath = new vscode.ThemeIcon(record ? 'check' : 'play');
-        item.tooltip = record ? t('The step is finished: give it a title and start the next one.') : t('Create the presentation from the recorded steps.');
+        item.tooltip = record ? t('The step is finished: give it a title and start the next one.') : this.recorder.current?.recording.insert ? t('Add the recorded steps to the presentation.') : t('Create the presentation from the recorded steps.');
         item.command = { command: record ? 'betterLiveCoding.recordStep' : 'betterLiveCoding.finishRecording', title: item.label as string };
         return item;
       }
@@ -145,7 +145,9 @@ export class RecordingView implements vscode.TreeDataProvider<RecordingNode>, vs
     const recording = this.recorder.isRecording;
     const files = Object.keys(this.recorder.liveChanges).length;
     this.view.badge = recording && files > 0 ? { value: files, tooltip: t('{0} changed file(s) not recorded yet', files) } : undefined;
-    this.view.description = recording ? t('{0} recorded', this.recorder.stepCount) : undefined;
+    const insert = this.recorder.current?.recording.insert;
+    const place = insert && (insert.after ? t('new steps after "{0}"', insert.title) : t('new steps before the first one'));
+    this.view.description = recording ? [t('{0} recorded', this.recorder.stepCount), place].filter(Boolean).join(' · ') : undefined;
     if (recording && !this.wasRecording) {
       const first = this.roots()[0];
       // Shows the panel without taking the focus away from the editor.
