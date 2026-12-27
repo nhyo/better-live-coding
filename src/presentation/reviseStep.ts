@@ -1,5 +1,5 @@
 /**
- * Corrects the code that one step writes. The steps after it are carried over to
+ * Corrects the code that one step writes, or a starting file. The steps after it are carried over to
  * the corrected files, so that a typo is fixed once and stays fixed until the end.
  */
 
@@ -11,8 +11,11 @@ import { t } from '../utilities/l10n';
 import { candidateOperationsForFile, diffLines } from './candidates';
 import { Conflict, Resolution, adaptStep } from './improvise';
 
+/** Stands for the starting files, which come before step 0. */
+export const START = -1;
+
 export interface Correction {
-  /** Counts through all chapters, from 0. */
+  /** Counts through all chapters, from 0. `START` corrects a starting file. */
   step: number;
   file: string;
   /** The whole file after the step. */
@@ -34,22 +37,27 @@ export interface Leftover {
   renamedTo?: string;
 }
 
-/** Files whose content after the step can be corrected. */
+/** Files whose content after the step (or at the start) can be corrected. */
 export function correctableFiles(set: CheckpointSet, step: number): string[] {
+  if (step === START) return set.files.filter((file) => typeof set.states[0][file] === 'string');
   return set.files.filter((file) => typeof set.states[step + 1]?.[file] === 'string' && set.states[step][file] !== set.states[step + 1][file]);
 }
 
 /** `rename` lists leftovers that later steps should write with their new name. */
 export function reviseStep(presentation: Presentation, set: CheckpointSet, correction: Correction, resolution?: Resolution, rename: string[] = []): Revision {
   const { step: index, file } = correction;
-  if (!correctableFiles(set, index).includes(file)) throw new Error(t('Step {0} does not write {1}.', index + 1, file));
+  if (!correctableFiles(set, index).includes(file)) {
+    throw new Error(index === START ? t('{0} is not one of the starting files.', file) : t('Step {0} does not write {1}.', index + 1, file));
+  }
   const text = normalizeEol(correction.text);
   const result = structuredClone(presentation);
   const steps = flattenSteps(result).map((flat) => flat.step);
   const conflicts: Revision['conflicts'] = [];
 
-  steps[index].operations = correctOperations(steps[index].operations, file, set.states[index][file] ?? null, text);
-  if (steps[index].operations.length === 0) throw new Error(t('Step {0} would not change anything any more. Join it with another step instead.', index + 1));
+  if (index !== START) {
+    steps[index].operations = correctOperations(steps[index].operations, file, set.states[index][file] ?? null, text);
+    if (steps[index].operations.length === 0) throw new Error(t('Step {0} would not change anything any more. Join it with another step instead.', index + 1));
+  }
   const states: FileSet[] = [...set.states.slice(0, index + 1), { ...set.states[index + 1], [file]: text }];
   for (let next = index + 1; next < steps.length; next += 1) {
     const carried = carryOver(steps[next], set.states[next], set.states[next + 1], states[next], resolution);
@@ -63,7 +71,7 @@ export function reviseStep(presentation: Presentation, set: CheckpointSet, corre
   if (names.size > 0) renameLater(steps, states, index + 1, names);
 
   // Playing the result must lead to exactly these files.
-  const built = buildCheckpoints(result, set.states[0], set.eol);
+  const built = buildCheckpoints(result, states[0], set.eol);
   built.states.forEach((state, position) => {
     const wrong = built.files.find((name) => (state[name] ?? null) !== (states[position][name] ?? null));
     if (wrong) throw new Error(t('Step {0} cannot be adapted to the correction in {1}.', position, wrong));

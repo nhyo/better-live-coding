@@ -101,6 +101,11 @@ export function hashPresentation(presentation: Presentation): string {
   return createHash('sha256').update(JSON.stringify(presentation), 'utf8').digest('hex').slice(0, 16);
 }
 
+export function hashFiles(state: FileSet): string {
+  const entries = Object.keys(state).sort().map((file) => [file, state[file] ?? null]);
+  return createHash('sha256').update(JSON.stringify(entries), 'utf8').digest('hex').slice(0, 16);
+}
+
 export function createManifest(presentation: Presentation, set: CheckpointSet): CheckpointManifest {
   return {
     version: 1,

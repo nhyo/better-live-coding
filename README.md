@@ -128,8 +128,11 @@ the step: edit the right side and save. The correction is carried through all la
   the whole word everywhere in the code of later steps, also in strings, comments and other files; titles and objectives stay as
   they are. It is offered only if the new name was not used before.
 - Your working files are not changed. If they contain the old version, the next start offers to restore a checkpoint.
-- Only files that the step already creates or edits can be corrected, not the starting files. If you use
-  `workspace.finalDirectory`, update it yourself.
+- Only files that the step already creates or edits can be corrected. If you use `workspace.finalDirectory`, update it yourself.
+
+If the mistake was there before the first step, choose *Correct the starting files* at the top of the list, edit the file and save.
+The same rules apply. The recorded start is changed in `.better-live-coding/checkpoints/initial.json`; with
+`workspace.initialDirectory`, the file in that folder is changed. Only files that belong to the presentation are listed.
 
 ## Export a handout
 

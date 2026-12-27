@@ -2,7 +2,9 @@
 
 import * as path from 'node:path';
 import * as vscode from 'vscode';
+import { START_ID } from '../presentation/editSteps';
 import { Project, loadProject } from '../presentation/project';
+import { START } from '../presentation/reviseStep';
 import { t } from '../utilities/l10n';
 import type { Controller } from './controller';
 
@@ -10,6 +12,7 @@ export const STEP_SCHEME = 'better-live-coding-step';
 
 export interface StepFile {
   root: string;
+  /** `START_ID` for a starting file. */
   stepId: string;
   file: string;
 }
@@ -42,8 +45,13 @@ export class StepCodeFiles implements vscode.FileSystemProvider, vscode.Disposab
     this.disposable.dispose();
   }
 
-  /** Shows a file before and after a step. The right side can be edited. */
+  /** Shows a file before and after a step; the right side can be edited. A starting file has nothing before it. */
   async open(target: StepFile, step: number): Promise<void> {
+    if (target.stepId === START_ID) {
+      const label = t('Starting file · {0} (edit and save)', path.posix.basename(target.file));
+      await vscode.commands.executeCommand('vscode.open', this.uri(target, 'after'), { preview: false }, label);
+      return;
+    }
     const title = t('Step {0} · {1} (edit the right side and save)', step + 1, path.posix.basename(target.file));
     await vscode.commands.executeCommand('vscode.diff', this.uri(target, 'before'), this.uri(target, 'after'), title, { preview: false });
   }
@@ -119,8 +127,9 @@ export class StepCodeFiles implements vscode.FileSystemProvider, vscode.Disposab
     // The address can come from anywhere, so only folders of this window are read.
     if (!vscode.workspace.workspaceFolders?.some((folder) => folder.uri.fsPath === root)) throw vscode.FileSystemError.FileNotFound(uri);
     const project: Project | undefined = (await loadProject(root, { configFile: this.controller.configFile() })).project;
-    const step = project?.checkpoints?.steps.findIndex((flat) => flat.step.id === stepId) ?? -1;
-    const text = step < 0 ? undefined : project!.checkpoints!.states[side === 'before' ? step : step + 1][file];
+    if (stepId === START_ID && side === 'before') throw vscode.FileSystemError.FileNotFound(uri);
+    const step = stepId === START_ID ? START : project?.checkpoints?.steps.findIndex((flat) => flat.step.id === stepId);
+    const text = step === undefined || (step < 0 && stepId !== START_ID) ? undefined : project?.checkpoints?.states[side === 'before' ? step : step + 1][file];
     if (text === null && side === 'before') return '';
     if (typeof text !== 'string') throw vscode.FileSystemError.FileNotFound(uri);
     return text;

@@ -5,6 +5,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- *Correct the starting files* in *Edit Steps*: fix a mistake that was there before the first step. The steps are adapted, as with
+  *Correct the code*.
+
 ## [1.12.0] - 2026-12-27
 
 ### Added
