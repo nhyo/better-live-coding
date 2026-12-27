@@ -32,10 +32,10 @@ Checkpoint 让你随时跳过、重来和恢复。
 
 ## 安装
 
-从 [最新 Release](https://github.com/nhyo/better-live-coding/releases/latest) 下载 `better-live-coding-1.7.0.vsix`，然后：
+从 [最新 Release](https://github.com/nhyo/better-live-coding/releases/latest) 下载 `better-live-coding-1.8.0.vsix`，然后：
 
 ```bash
-code --install-extension better-live-coding-1.7.0.vsix
+code --install-extension better-live-coding-1.8.0.vsix
 ```
 
 或在“扩展 → … → 从 VSIX 安装…”中选择文件。需要 VS Code 1.90 或更新版本。

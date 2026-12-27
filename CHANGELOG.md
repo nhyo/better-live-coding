@@ -5,6 +5,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-27
+
 ### Added
 
 - *Set Playback Speed*, *Play Faster* (`Ctrl+Alt+.`) and *Play Slower* (`Ctrl+Alt+,`): from 0.5× to 3×, also while a step
@@ -117,6 +119,7 @@ All notable changes to this project are documented here. The format follows
 - Example: Basic TypeScript.
 - Unit, headless replay and VS Code integration tests; CI on Windows and Linux; tag-based VSIX releases.
 
+[1.8.0]: https://github.com/nhyo/better-live-coding/releases/tag/v1.8.0
 [1.7.0]: https://github.com/nhyo/better-live-coding/releases/tag/v1.7.0
 [1.6.0]: https://github.com/nhyo/better-live-coding/releases/tag/v1.6.0
 [1.5.0]: https://github.com/nhyo/better-live-coding/releases/tag/v1.5.0
