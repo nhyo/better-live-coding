@@ -50,12 +50,12 @@ test('manifest texts exist in English and Chinese, with the same command links',
   for (const key of used) assert.deepEqual(links(chinese[key]), links(english[key]), key);
 });
 
-test('Enter is bound only in presentation mode, with a focused editor, never in the terminal', () => {
+test('Enter is bound only in presentation mode or while a practice step is shown, with a focused editor, never in the terminal', () => {
   const enter = manifest.contributes.keybindings.filter((binding: { key: string }) => binding.key === 'enter');
-  assert.equal(enter.length, 2);
+  assert.equal(enter.length, 3);
   for (const binding of enter) {
     assert.equal(binding.command, 'betterLiveCoding.nextStep');
-    assert.match(binding.when, /betterLiveCoding\.presentationMode/);
+    assert.match(binding.when, /^betterLiveCoding\.(presentationMode|practiceMode && betterLiveCoding\.running) /);
     assert.match(binding.when, /editorTextFocus/);
     assert.match(binding.when, /!terminalFocus/);
   }

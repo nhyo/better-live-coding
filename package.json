@@ -101,6 +101,30 @@
         "category": "Better Live Coding"
       },
       {
+        "command": "betterLiveCoding.startPractice",
+        "title": "%command.startPractice%",
+        "category": "Better Live Coding",
+        "icon": "$(mortar-board)"
+      },
+      {
+        "command": "betterLiveCoding.practiceHint",
+        "title": "%command.practiceHint%",
+        "category": "Better Live Coding",
+        "icon": "$(lightbulb)"
+      },
+      {
+        "command": "betterLiveCoding.practiceCompare",
+        "title": "%command.practiceCompare%",
+        "category": "Better Live Coding",
+        "icon": "$(diff)"
+      },
+      {
+        "command": "betterLiveCoding.practiceSolution",
+        "title": "%command.practiceSolution%",
+        "category": "Better Live Coding",
+        "icon": "$(play)"
+      },
+      {
         "command": "betterLiveCoding.nextStep",
         "title": "%command.nextStep%",
         "category": "Better Live Coding"
@@ -168,34 +192,45 @@
         "when": "betterLiveCoding.presentationMode && betterLiveCoding.running && editorTextFocus && !terminalFocus"
       },
       {
+        "command": "betterLiveCoding.nextStep",
+        "key": "enter",
+        "when": "betterLiveCoding.practiceMode && betterLiveCoding.running && editorTextFocus && !terminalFocus"
+      },
+      {
+        "command": "betterLiveCoding.practiceHint",
+        "key": "ctrl+alt+h",
+        "mac": "cmd+alt+h",
+        "when": "betterLiveCoding.practiceMode"
+      },
+      {
         "command": "betterLiveCoding.pauseResume",
         "key": "ctrl+alt+p",
         "mac": "cmd+alt+p",
-        "when": "betterLiveCoding.presentationMode"
+        "when": "betterLiveCoding.presentationMode || betterLiveCoding.practiceMode && betterLiveCoding.running"
       },
       {
         "command": "betterLiveCoding.skip",
         "key": "ctrl+alt+s",
         "mac": "cmd+alt+s",
-        "when": "betterLiveCoding.presentationMode"
+        "when": "betterLiveCoding.presentationMode || betterLiveCoding.practiceMode && betterLiveCoding.running"
       },
       {
         "command": "betterLiveCoding.restartStep",
         "key": "ctrl+alt+r",
         "mac": "cmd+alt+r",
-        "when": "betterLiveCoding.presentationMode"
+        "when": "betterLiveCoding.presentationMode || betterLiveCoding.practiceMode"
       },
       {
         "command": "betterLiveCoding.exit",
         "key": "ctrl+alt+q",
         "mac": "cmd+alt+q",
-        "when": "betterLiveCoding.presentationMode"
+        "when": "betterLiveCoding.presentationMode || betterLiveCoding.practiceMode"
       },
       {
         "command": "betterLiveCoding.recordStep",
         "key": "ctrl+alt+n",
         "mac": "cmd+alt+n",
-        "when": "betterLiveCoding.recording && !betterLiveCoding.presentationMode"
+        "when": "betterLiveCoding.recording && !betterLiveCoding.presentationMode && !betterLiveCoding.practiceMode"
       }
     ],
     "viewsContainers": {
@@ -212,7 +247,7 @@
         {
           "id": "betterLiveCoding.recordingView",
           "name": "%view.recordingView%",
-          "when": "!betterLiveCoding.presentationMode"
+          "when": "!betterLiveCoding.presentationMode && !betterLiveCoding.practiceMode"
         },
         {
           "type": "webview",
@@ -365,7 +400,7 @@
       "commandPalette": [
         {
           "command": "betterLiveCoding.importCommits",
-          "when": "!betterLiveCoding.recording && !betterLiveCoding.presentationMode"
+          "when": "!betterLiveCoding.recording && !betterLiveCoding.presentationMode && !betterLiveCoding.practiceMode"
         },
         {
           "command": "betterLiveCoding.startRecording",
@@ -394,6 +429,22 @@
         {
           "command": "betterLiveCoding.showRecordedChange",
           "when": "false"
+        },
+        {
+          "command": "betterLiveCoding.startPractice",
+          "when": "!betterLiveCoding.recording && !betterLiveCoding.presentationMode && !betterLiveCoding.practiceMode"
+        },
+        {
+          "command": "betterLiveCoding.practiceHint",
+          "when": "betterLiveCoding.practiceMode"
+        },
+        {
+          "command": "betterLiveCoding.practiceCompare",
+          "when": "betterLiveCoding.practiceMode"
+        },
+        {
+          "command": "betterLiveCoding.practiceSolution",
+          "when": "betterLiveCoding.practiceMode"
         }
       ],
       "view/title": [

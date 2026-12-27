@@ -10,7 +10,7 @@
             └─────┼─────────────────────────────────────────────────────────────────────────┘
                   ▼
  src/presentation  PresentationSession ── StepStateMachine + StepRunner + CheckpointSet
-                   project.ts (load + validate), recording.ts, gitImport.ts, preview.ts, candidates.ts, template.ts
+                   project.ts (load + validate), recording.ts, gitImport.ts, practice.ts, preview.ts, candidates.ts, template.ts
  src/engine        anchors.ts → operations.ts (pure planning) → runner.ts (animation on an EditorHost)
                    pacing.ts (deterministic Human Mode), stateMachine.ts, suppressor.ts, host.ts
  src/checkpoints   checkpoints.ts (build / identify / manifest), fileStore.ts (safe fs), generate.ts

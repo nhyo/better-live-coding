@@ -5,6 +5,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- *Practice mode*: learners write the steps of a presentation themselves. Every step is checked while they type, with hints
+  in two levels, a comparison with the solution and the option to have a step written for them.
+
 ## [1.4.0] - 2026-12-26
 
 ### Added

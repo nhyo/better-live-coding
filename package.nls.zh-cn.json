@@ -10,6 +10,10 @@
   "command.renameRecordedStep": "重命名已录步骤",
   "command.showRecordedChange": "查看录制的改动",
   "command.start": "开始演示",
+  "command.startPractice": "开始练习",
+  "command.practiceHint": "练习：给我提示",
+  "command.practiceCompare": "练习：对比答案",
+  "command.practiceSolution": "练习：帮我写这一步",
   "command.nextStep": "播放下一步",
   "command.pauseResume": "暂停或继续",
   "command.skip": "跳过当前动画",
@@ -39,6 +43,6 @@
   "setting.thinkingPauseMs": "定位到编辑位置后的停顿，此时状态栏显示 `思考中 · …`。",
   "setting.suggestionVisibleMs": "继续打字前，智能提示和参数提示显示多久。",
   "setting.editorEffects": "打字时在 `标识符.` 后显示智能提示，在 `标识符(` 后显示参数提示。候选项只显示，不会被采用。",
-  "welcome.play": "此文件夹已有演示，按 Enter 逐步播放。\n[$(debug-restart) 从头播放](command:betterLiveCoding.restartAll)\n[$(play) 从当前状态继续](command:betterLiveCoding.start)",
+  "welcome.play": "此文件夹已有演示，按 Enter 逐步播放。\n[$(debug-restart) 从头播放](command:betterLiveCoding.restartAll)\n[$(play) 从当前状态继续](command:betterLiveCoding.start)\n想自己动手？跟着步骤写代码，每一步都会检查。\n[$(mortar-board) 开始练习](command:betterLiveCoding.startPractice)",
   "welcome.record": "把代码写一遍就能生成演示。每写完一步记录一次，打错和返工的过程不会被录下来。\n[开始录制](command:betterLiveCoding.startRecording)\n代码已经在 Git 里？可以把提交直接变成步骤。\n[$(git-commit) 从 Git 提交生成](command:betterLiveCoding.importCommits)"
 }

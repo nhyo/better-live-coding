@@ -1,7 +1,7 @@
 # Manual verification checklist
 
 Automated coverage: unit tests (engine, checkpoints, configuration, pacing, session behaviour), headless full replays
-of the example, and integration suites that drive the example, a recording and a Git import through the real extension commands inside a VS
+of the example, and integration suites that drive the example, a recording, a Git import and a practice session through the real extension commands inside a VS
 Code extension host. The following behaviours involve real keyboard focus or visual judgement and should be checked by
 a person before presenting:
 
@@ -20,6 +20,8 @@ a person before presenting:
       after *Reload Window* the status bar and the Recording panel show the recording again.
 - [ ] *Create Presentation from Git Commits*: check commits in the list, enter a title and play; with an uncommitted change in
       one of the files the warning lists it.
+- [ ] Practice: write a step by hand; the links in the Steps panel work; *Write this step for me* and *Start this step again*
+      ask before replacing your code; Enter, suggestions and Tab behave normally.
 - [ ] Improvise: change the line that the next step edits and press Enter; the dialog shows both versions, and *Keep Mine*
       and *Use the Script* do what they say. After *Reload Window*, *Keep My Edits* continues with your edits.
 - [ ] With the Chinese language pack installed, commands, panels and prompts are Chinese; the play buttons appear in the
