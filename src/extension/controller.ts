@@ -875,7 +875,7 @@ export class Controller implements vscode.Disposable {
 }
 
 /** The first lines of a text, for a dialog. */
-function excerpt(text: string | null): string {
+export function excerpt(text: string | null): string {
   if (text === null) return t('(no file)');
   const lines = text.split('\n');
   return lines.length > 6 ? [...lines.slice(0, 6), '…'].join('\n') : text.trim() === '' ? t('(empty)') : text;

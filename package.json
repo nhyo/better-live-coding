@@ -37,7 +37,8 @@
   ],
   "activationEvents": [
     "workspaceContains:.better-live-coding/presentation.json",
-    "workspaceContains:.better-live-coding/recording.json"
+    "workspaceContains:.better-live-coding/recording.json",
+    "onFileSystem:better-live-coding-step"
   ],
   "main": "./out/src/extension/extension.js",
   "contributes": {

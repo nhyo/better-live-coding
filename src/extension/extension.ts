@@ -18,7 +18,7 @@ export function activate(context: vscode.ExtensionContext): { controller: Contro
   const stepEditor = new StepEditor(controller);
   const handoutExporter = new HandoutExporter(controller);
   controller.recorder = recorder;
-  context.subscriptions.push(controller, recorder, recordingView, vscode.window.registerWebviewViewProvider(PreviewViewProvider.viewId, preview));
+  context.subscriptions.push(controller, recorder, recordingView, stepEditor, vscode.window.registerWebviewViewProvider(PreviewViewProvider.viewId, preview));
 
   const commands: Record<string, (argument?: unknown) => Promise<unknown>> = {
     'betterLiveCoding.initialize': () => controller.initialize(),

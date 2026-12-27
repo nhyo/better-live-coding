@@ -1,10 +1,11 @@
 /**
- * Changes how a presentation is divided and described, never what it types:
- * after every edit the presentation still leads to the same files.
+ * Changes how a presentation is divided and described. These edits never change
+ * what it types; only `correctStepFile` does, for a place the author corrected.
  */
 
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
+import { CheckpointSet } from '../checkpoints/checkpoints';
 import { exists } from '../checkpoints/fileStore';
 import { generateCheckpointFiles } from '../checkpoints/generate';
 import { CONFIG_FILE, parsePresentation, validatePresentationObject } from '../config/load';
@@ -12,7 +13,10 @@ import { Presentation, Step } from '../config/types';
 import { FileSet, applyStep } from '../engine/operations';
 import { isInside } from '../utilities/paths';
 import { t } from '../utilities/l10n';
+import { normalizeEol } from '../utilities/text';
+import { Resolution } from './improvise';
 import { MANIFEST, loadProject } from './project';
+import { Revision, reviseStep } from './reviseStep';
 
 /** `step` counts through all chapters, from 0. */
 export type StepEdit =
@@ -124,11 +128,62 @@ export async function editPresentationFile(root: string, edit: StepEdit, configF
     if (files.some((file) => (state[file] ?? null) !== (states[states.length - 1][file] ?? null))) throw new Error(t('The change was not saved because it would alter the presented code.'));
   }
 
-  const indent = /^[ \t]+(?=")/m.exec(source)?.[0] ?? '  ';
-  const json = `${source.startsWith('\uFEFF') ? '\uFEFF' : ''}${JSON.stringify(edited, null, indent)}\n`;
-  const text = source.includes('\r\n') ? json.replace(/\n/g, '\r\n') : json;
+  const text = serialize(source, edited);
   await write(root, target, text, configFile);
   return { before: source, after: text };
+}
+
+/** Where a series of corrections to the same file of a step began. */
+export interface CorrectionBase {
+  change: FileChange;
+  presentation: Presentation;
+  checkpoints: CheckpointSet;
+}
+
+export type CorrectionResult =
+  | { status: 'conflict'; conflicts: Revision['conflicts'] }
+  | { status: 'saved'; base: CorrectionBase; step: number; leftovers: Revision['leftovers'] };
+
+/**
+ * Saves the corrected code of a step. With the `base` of the save before it, both count as one
+ * correction of the original presentation, so half-finished versions leave no traces in later steps.
+ */
+export async function correctStepFile(
+  root: string,
+  correction: { stepId: string; file: string; text: string },
+  options: { configFile?: string; base?: CorrectionBase; resolution?: Resolution } = {}
+): Promise<CorrectionResult> {
+  const configFile = options.configFile ?? CONFIG_FILE;
+  const target = path.resolve(root, configFile);
+  if (!isInside(path.resolve(root), target)) throw new Error(t('{0} is outside the workspace folder.', configFile));
+  const source = await fs.readFile(target, 'utf8');
+  let base = options.base;
+  if (base?.change.after !== source) {
+    const { project, diagnostics } = await loadProject(root, { configFile });
+    if (!project?.checkpoints) throw new Error(diagnostics.find((item) => item.severity === 'error')?.message ?? t('unknown error'));
+    base = { change: { before: source, after: source }, presentation: project.presentation, checkpoints: project.checkpoints };
+  }
+  const { presentation, checkpoints } = base;
+  const step = checkpoints.steps.findIndex((flat) => flat.step.id === correction.stepId);
+  if (step < 0) throw new Error(t('This step no longer exists.'));
+  let text = base.change.before;
+  let leftovers: Revision['leftovers'] = [];
+  if (normalizeEol(correction.text) !== checkpoints.states[step + 1][correction.file]) {
+    const revision = reviseStep(presentation, checkpoints, { step, file: correction.file, text: correction.text }, options.resolution);
+    if (revision.conflicts.length > 0 && !options.resolution) return { status: 'conflict', conflicts: revision.conflicts };
+    const failure = validatePresentationObject(revision.presentation).diagnostics.find((item) => item.severity === 'error');
+    if (failure) throw new Error(failure.message);
+    text = serialize(text, revision.presentation);
+    leftovers = revision.leftovers;
+  }
+  if (text !== source) await write(root, target, text, configFile);
+  return { status: 'saved', base: { ...base, change: { before: base.change.before, after: text } }, step, leftovers };
+}
+
+function serialize(source: string, presentation: Presentation): string {
+  const indent = /^[ \t]+(?=")/m.exec(source)?.[0] ?? '  ';
+  const json = `${source.startsWith('\uFEFF') ? '\uFEFF' : ''}${JSON.stringify(presentation, null, indent)}\n`;
+  return source.includes('\r\n') ? json.replace(/\n/g, '\r\n') : json;
 }
 
 /** Takes back an edit, unless the file was changed since. */
