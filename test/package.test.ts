@@ -81,7 +81,7 @@ test('identity and license metadata', () => {
   assert.equal(manifest.name, 'better-live-coding');
   assert.equal(manifest.publisher, 'better-live-coding');
   assert.equal(manifest.displayName, 'Better Live Coding');
-  assert.equal(manifest.version, '1.1.0');
+  assert.equal(manifest.version, '1.2.0');
   assert.equal(manifest.license, 'MIT');
   assert.equal(manifest.dependencies, undefined, 'no runtime dependencies');
 });
