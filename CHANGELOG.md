@@ -5,6 +5,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.15.1] - 2026-12-27
+
 ### Fixed
 
 - Saving a change of the steps or a recorded step no longer fails on Windows when another program, such as a virus scanner,
@@ -177,6 +179,7 @@ All notable changes to this project are documented here. The format follows
 - Example: Basic TypeScript.
 - Unit, headless replay and VS Code integration tests; CI on Windows and Linux; tag-based VSIX releases.
 
+[1.15.1]: https://github.com/nhyo/better-live-coding/releases/tag/v1.15.1
 [1.15.0]: https://github.com/nhyo/better-live-coding/releases/tag/v1.15.0
 [1.14.0]: https://github.com/nhyo/better-live-coding/releases/tag/v1.14.0
 [1.13.0]: https://github.com/nhyo/better-live-coding/releases/tag/v1.13.0
