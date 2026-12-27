@@ -137,6 +137,24 @@ export async function run(): Promise<void> {
   await vscode.commands.executeCommand('workbench.action.closeAllEditors');
   log('✓ new steps were recorded in the middle, played and taken back');
 
+  const isNotes = (tab: vscode.Tab) => tab.input instanceof vscode.TabInputWebview && tab.input.viewType.endsWith('betterLiveCoding.presenter');
+  const notesGroup = () => vscode.window.tabGroups.all.find((group) => group.tabs.some(isNotes))!;
+  await command('start');
+  while (controller.session!.machine.completedSteps < controller.session!.steps.length) {
+    await command('presenterView');
+    await wait(() => vscode.window.tabGroups.activeTabGroup === notesGroup(), 'the presenter view is active');
+    const before = done();
+    await command('nextStep');
+    assert.equal(done(), before + 1);
+    assert.equal(notesGroup().tabs.length, 1, 'code never opens next to the notes');
+  }
+  assert.ok(vscode.window.tabGroups.all.length > 1, 'the notes have a window of their own');
+  await controller.session!.restore(0);
+  await command('exit');
+  await vscode.window.tabGroups.close(notesGroup());
+  await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+  log('✓ code is typed outside the window with the speaker notes');
+
   await command('startPractice');
   assert.equal(controller.session!.steps[0].step.objective, 'Declare second');
   await assert.rejects(stepEditor.apply(root, { kind: 'merge', step: 0 }), /Exit/);

@@ -490,5 +490,14 @@
   "Continue from Here": "从这里继续播放",
   "You are recording new steps for this presentation. Finish or discard the recording first.": "正在为这个演示补录步骤。请先完成或放弃录制。",
   "$(record) Record new steps after this one": "$(record) 在这一步之后补录",
-  "$(record) Record new steps before this one": "$(record) 在这一步之前补录"
+  "$(record) Record new steps before this one": "$(record) 在这一步之前补录",
+  "Presenter View": "演讲者视图",
+  "No presentation loaded.": "没有载入演示。",
+  "Step {0} of {1}": "第 {0} 步，共 {1} 步",
+  "Just shown": "刚讲过的步骤",
+  "Notes are hidden in practice mode.": "练习模式下不显示讲稿。",
+  "No speaker notes. Add them with Edit Steps.": "还没有讲稿，可以用“编辑步骤”添加。",
+  "$(comment) Write speaker notes": "$(comment) 写讲稿",
+  "only you see them": "只有你看得到",
+  "What do you want to say about this step? Put \" / \" between the points. Leave empty to remove the notes.": "这一步想讲什么？各要点之间用“ / ”隔开。留空则删除讲稿。"
 }

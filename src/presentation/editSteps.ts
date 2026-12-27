@@ -28,6 +28,8 @@ export type StepEdit =
   | { kind: 'title'; step: number; title: string }
   /** An empty text removes the objective. */
   | { kind: 'objective'; step: number; objective: string }
+  /** One point per line. An empty text removes the notes. */
+  | { kind: 'notes'; step: number; notes: string }
   /** Joins the step with the one after it in the same chapter. */
   | { kind: 'merge'; step: number }
   /** The chosen entries of `stepParts` stay in the step, in their order; the others become the next step. */
@@ -79,6 +81,7 @@ export function availableEdits(presentation: Presentation, index: number): StepE
   return [
     'title',
     'objective',
+    'notes',
     ...(last ? [] : (['merge'] as const)),
     ...(canSplit(steps[at.step]) ? (['split'] as const) : []),
     ...(at.step === 0 ? [] : (['moveUp'] as const)),
@@ -108,6 +111,10 @@ export function editPresentation(presentation: Presentation, edit: StepEdit, sta
       if (edit.objective.trim()) step.objective = edit.objective.trim();
       else delete step.objective;
       break;
+    case 'notes':
+      if (edit.notes.trim()) step.notes = edit.notes.trim();
+      else delete step.notes;
+      break;
     case 'merge':
       chapter.steps.splice(at.step, 2, mergeSteps(step, chapter.steps[at.step + 1]));
       break;
@@ -117,7 +124,7 @@ export function editPresentation(presentation: Presentation, edit: StepEdit, sta
       let number = 2;
       while (used.has(`${step.id}-${number}`)) number += 1;
       const [first, second] = splitStep(step, edit.first, start);
-      const { objective: _objective, thinking: _thinking, ...rest } = step;
+      const { objective: _objective, notes: _notes, thinking: _thinking, ...rest } = step;
       step.operations = first;
       chapter.steps.splice(at.step + 1, 0, { ...rest, id: `${step.id}-${number}`, title: edit.title.trim(), operations: second });
       break;
@@ -154,7 +161,8 @@ function mergeSteps(first: Step, second: Step): Step {
   if (second.thinking && next && !next.thinking) next.thinking = second.thinking;
   const { pace: _pace, ...rest } = first;
   const objective = [first.objective, second.objective].filter(Boolean).join(' ');
-  return { ...rest, ...(objective ? { objective } : {}), operations };
+  const notes = [first.notes, second.notes].filter(Boolean).join('\n');
+  return { ...rest, ...(objective ? { objective } : {}), ...(notes ? { notes } : {}), operations };
 }
 
 /** Applies an edit to the presentation file and refreshes its checkpoint manifest. */

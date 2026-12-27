@@ -76,6 +76,8 @@ export interface Step {
   id: string;
   title: string;
   objective?: string;
+  /** What the presenter wants to say, one point per line. Only shown in the presenter view. */
+  notes?: string;
   pace?: Pace;
   thinking?: string;
   operations: Operation[];

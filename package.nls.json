@@ -11,6 +11,7 @@
   "command.showRecordedChange": "Show Recorded Change",
   "command.start": "Start Presentation Mode",
   "command.editSteps": "Edit Steps",
+  "command.presenterView": "Open Presenter View",
   "command.exportHandout": "Export Handout",
   "command.startPractice": "Start Practice Mode",
   "command.practiceHint": "Practice: Show a Hint",

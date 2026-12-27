@@ -259,6 +259,29 @@ async function run(window: Window, { root, app, config, slow }: { root: string; 
     fs.rmSync(helper, { force: true });
   };
   const next = () => window.command('Better Live Coding: Run Next Step');
+
+  await editStep('1. Add a value', 'Write speaker notes');
+  await window.answer('What do you want to say', 'Mention the types / then run it');
+  await changed(original);
+  assert.match(read(config), /"notes": "Mention the types\\nthen run it"/);
+  await closeSteps();
+  reset();
+  await window.command('Better Live Coding: Start Presentation Mode');
+  await steps(1);
+  await window.command('Better Live Coding: Open Presenter View');
+  assert.match(await window.seeInPanel('then run it'), /Next step \(Enter\)\s+Add a value\s+Mention the types\s+then run it/);
+  // The new window can take the focus a moment later.
+  await until(async () => {
+    await window.activate();
+    await window.click('.monaco-editor .view-line', 'console.log');
+    return (await window.text('.statusbar')).includes('Ln 3') ? true : undefined;
+  }, 'the cursor is in the code');
+  await window.press('Enter');
+  await steps(2);
+  assert.match(await window.seeInPanel('Just shown'), /Just shown\s+Add a value\s+Mention the types[^]*Next step \(Enter\)\s+Create a helper/);
+  await window.command('Better Live Coding: Exit Presentation Mode');
+  log('speaker notes were written and followed the presentation in a window of their own');
+  await undo();
   reset();
   await window.command('Better Live Coding: Start Presentation Mode');
   await steps(1);

@@ -24,6 +24,7 @@ Checkpoint 让你随时跳过、重来和恢复。
 - **VS Code 原生效果**：输入 `request.` 后显示 IntelliSense、输入 `handleUpload(` 后显示参数提示、替换前先显示选区、自动滚动、光标定位；提示框在继续输入前自动收起。
 - **非线性顺序**：先写按钮再写处理函数，切到后端再回到前端。
 - **即兴修改**：在两步之间随意改代码，后面的步骤会接着你的修改继续播放。
+- **讲稿**：为每一步写下要说的话，显示在自己屏幕上的单独窗口里。
 - **练习模式**：学员自己写每一步，插件逐步检查，需要时给提示或答案。
 - **Checkpoint**：初始状态加每个步骤一个 checkpoint，崩溃或重载后可识别；Skip、Restart、Restore 只写入声明过的文件。
 - **配置验证**：Schema 规则、ID 唯一、路径安全、锚点存在且唯一、所有步骤完整试运行，并与预期最终目录比对。
@@ -90,6 +91,7 @@ code --install-extension better-live-coding-1.15.1.vsix
 录制或导入的步骤只有标题。运行 **Better Live Coding: Edit Steps**（编辑步骤，也可以从 Recording 面板打开）可以：
 
 - 修改步骤标题，或填写目标说明；说明会显示在步骤面板里，练习模式的学员也能看到；
+- 为步骤写讲稿，见[讲稿](#讲稿)；
 - 把一步与下一步合并，例如导入的提交太零碎时；
 - 把一步拆成两步：勾选先讲的改动，其余的成为下一步。也可以勾选靠后的改动，让它先出现；拆开后再合并，就只改变顺序；
 - 把一步在本章内上移或下移，最终代码不变；改动了相同几行的两步不能调换；
@@ -136,6 +138,18 @@ code --install-extension better-live-coding-1.15.1.vsix
 如果第一步之前的代码就有错，在列表顶部选“修正起始文件”，修改后保存即可，规则与上面相同。改动会写入
 `.better-live-coding/checkpoints/initial.json` 里记录的起始状态；如果配置了 `workspace.initialDirectory`，则修改该目录里的文件。
 列表里只有演示用到的文件。
+
+## 讲稿
+
+在“编辑步骤”里选一步，再选“写讲稿”。各要点之间用“ / ”（两边有空格）隔开，每个要点显示为一行。然后运行
+**Better Live Coding: Open Presenter View**（打开演讲者视图，步骤面板的工具栏里也有），它会在单独的窗口里显示：
+
+- 刚讲过的步骤和下一步的讲稿；
+- 再下一步的标题、当前进度和剩余打字时间。
+
+把这个窗口移到观众看不到的屏幕上，只共享写代码的窗口。按 Enter 之前先点一下代码。代码不会打开到讲稿窗口里。
+
+讲稿保存在 `presentation.json` 的 `notes` 字段，拿到这个文件的人都能看到。步骤面板、讲义和练习模式不会显示讲稿。
 
 ## 导出讲义
 
@@ -278,6 +292,7 @@ VS Code 输入每个字符本身要几毫秒，所以快节奏的代码在 3× �
 | Better Live Coding: Restore Checkpoint | 恢复检查点 | |
 | Better Live Coding: Validate Presentation | 校验演示 | |
 | Better Live Coding: Preview Steps | 预览步骤 | |
+| Better Live Coding: Open Presenter View | 打开演讲者视图 | |
 | Better Live Coding: Generate Checkpoints | 生成检查点 | |
 | Better Live Coding: Generate Candidate Operations from Two Directories | 对比两个目录并生成候选操作 | |
 | Better Live Coding: Edit Steps | 编辑步骤 | |
