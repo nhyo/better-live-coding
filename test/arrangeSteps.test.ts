@@ -5,10 +5,12 @@ import * as path from 'node:path';
 import { buildCheckpoints } from '../src/checkpoints/checkpoints';
 import { copyTree } from '../src/checkpoints/fileStore';
 import { Presentation } from '../src/config/types';
-import { removeStep } from '../src/presentation/arrangeSteps';
-import { editPresentation, editPresentationFile, firstStep, removeStepFromFile, undoPresentationEdit } from '../src/presentation/editSteps';
-import { loadProject, validateProject } from '../src/presentation/project';
-import { buildRecording, recordedFile } from '../src/presentation/recording';
+import { generateCheckpointFiles } from '../src/checkpoints/generate';
+import { insertSteps, removeStep } from '../src/presentation/arrangeSteps';
+import { editPresentation, editPresentationFile, firstStep, hasStoredStart, insertRecording, insertionPoint, removeStepFromFile, undoPresentationEdit } from '../src/presentation/editSteps';
+import { INITIAL_SNAPSHOT, loadProject, validateProject } from '../src/presentation/project';
+import { Recording, buildRecording, captureRecording, loadRecording, pendingChanges, recordStep, recordedFile, startRecording } from '../src/presentation/recording';
+import { START } from '../src/presentation/reviseStep';
 import { ROOT, tempDir } from './helpers';
 
 /** A recording of `a.ts` going through these versions. `null` = the file does not exist. */
@@ -162,4 +164,150 @@ test('steps of the example are moved and removed on disk and restored', async ()
     assert.equal(fs.readFileSync(file, 'utf8'), source);
   }
   assert.ok(moved > 0 && removed === before.steps.length, `${moved} moved`);
+});
+
+const file = (text: string) => recordedFile(text);
+
+/** New steps for `a.ts` and other files, recorded on top of the state after step `after`. */
+function insertion(base: ReturnType<typeof recorded>, after: number, versions: string[], others: { initial?: Record<string, string>; changes?: Record<string, string | null> } = {}) {
+  const start = base.set.states[after + 1]['a.ts'];
+  const recording: Recording = {
+    version: 1,
+    workingDirectory: '.',
+    exclude: [],
+    initial: { ...(typeof start === 'string' ? { 'a.ts': file(start) } : {}), ...Object.fromEntries(Object.entries(others.initial ?? {}).map(([name, text]) => [name, file(text)])) },
+    steps: versions.map((text, index) => ({
+      title: `N${index + 1}`,
+      changes: { 'a.ts': file(text), ...(index === 0 ? Object.fromEntries(Object.entries(others.changes ?? {}).map(([name, text]) => [name, text === null ? null : file(text)])) : {}) }
+    }))
+  };
+  return (resolution?: 'mine' | 'script') => insertSteps(base.presentation, base.set, recording, after, resolution);
+}
+
+test('new steps are inserted and carried to the end', () => {
+  const base = recorded('a\n', 'a\nb\n', 'a\nb\nc\n');
+  const middle = insertion(base, 0, ['new\na\nb\n', 'new\nmore\na\nb\n'])();
+  assert.deepEqual([middle.conflicts, middle.emptied, middle.added], [[], [], {}]);
+  assert.deepEqual(titles(middle.presentation), [['S1', 'N1', 'N2', 'S2']]);
+  assert.equal(new Set(middle.presentation.chapters[0].steps.map((step) => step.id)).size, 4);
+  assert.deepEqual(base.states(middle.presentation), ['a\n', 'a\nb\n', 'new\na\nb\n', 'new\nmore\na\nb\n', 'new\nmore\na\nb\nc\n']);
+  const first = insertion(base, START, ['new\na\n'])();
+  assert.deepEqual(titles(first.presentation), [['N1', 'S1', 'S2']]);
+  assert.deepEqual(base.states(first.presentation), ['a\n', 'new\na\n', 'new\na\nb\n', 'new\na\nb\nc\n']);
+  const last = insertion(base, 1, ['a\nb\nc\nd\n'])();
+  assert.deepEqual(titles(last.presentation), [['S1', 'S2', 'N1']]);
+});
+
+test('new steps can use files that the presentation did not contain', () => {
+  const base = recorded('a\n', 'a\nb\n', 'a\nb\nc\n');
+  const { presentation, added } = insertion(base, 0, ['a\nx\nb\n'], { initial: { 'old.ts': 'old\n', 'idle.ts': 'idle\n' }, changes: { 'old.ts': 'old\nline\n', 'new.ts': 'new\n' } })();
+  assert.deepEqual(added, { 'old.ts': file('old\n'), 'new.ts': null });
+  const { states } = buildCheckpoints(presentation, { 'a.ts': 'a\n', 'old.ts': 'old\n' }, {});
+  assert.deepEqual(states.at(-1), { 'a.ts': 'a\nx\nb\nc\n', 'new.ts': 'new\n', 'old.ts': 'old\nline\n' });
+});
+
+test('new steps and a later step can change the same place', () => {
+  const base = recorded('a\n', 'say("one");\n', 'say("two");\n');
+  const insert = insertion(base, 0, ['say("three");\n']);
+  assert.deepEqual(insert().conflicts.map((item) => item.step), [1]);
+  assert.deepEqual(base.states(insert('script').presentation), ['a\n', 'say("one");\n', 'say("three");\n', 'say("two");\n']);
+  const mine = insert('mine');
+  assert.deepEqual([mine.emptied, base.states(mine.presentation).at(-1)], [['S2'], 'say("three");\n']);
+  // The new step already wrote what the later step would write.
+  assert.deepEqual(insertion(base, 0, ['say("two");\n'])().emptied, ['S2']);
+});
+
+test('random new steps always play', () => {
+  let seed = 9;
+  const random = (limit: number) => (seed = (seed * 48271) % 2147483647) % limit;
+  const line = () => `${['let', 'use', 'run'][random(3)]} ${['ab', 'cd', 'ef', 'gh'][random(4)]};`;
+  const change = (text: string) => {
+    const lines = text.split('\n');
+    lines.splice(random(lines.length + 1), random(3), ...Array.from({ length: 1 + random(2) }, line));
+    return lines.join('\n') === text ? `${text}\n${line()}` : lines.join('\n');
+  };
+  for (let round = 0; round < 1000; round += 1) {
+    const texts = [Array.from({ length: 6 }, line).join('\n')];
+    while (texts.length < 4) texts.push(change(texts[texts.length - 1]));
+    const base = recorded(...texts);
+    const after = random(4) - 1;
+    const one = change(texts[after + 1]);
+    const two = change(one);
+    for (const resolution of ['mine', 'script'] as const) {
+      const states = base.states(insertion(base, after, [one, two])(resolution).presentation);
+      assert.deepEqual(states.slice(0, after + 4), [...texts.slice(0, after + 2), one, two]);
+    }
+  }
+});
+
+/** The example with a recording that was started after its first step. */
+async function exampleWithRecording(prepare?: (root: string) => void) {
+  const root = tempDir();
+  await copyTree(path.join(ROOT, 'examples', 'basic-typescript'), root);
+  prepare?.(root);
+  const project = (await loadProject(root)).project!;
+  const states = project.checkpoints!.states;
+  const work = project.workingDirectory;
+  for (const [name, text] of Object.entries(states[1])) {
+    if (text === null) fs.rmSync(path.join(work, name), { force: true });
+    else {
+      fs.mkdirSync(path.dirname(path.join(work, name)), { recursive: true });
+      fs.writeFileSync(path.join(work, name), text);
+    }
+  }
+  fs.writeFileSync(path.join(work, 'notes.md'), 'before\n');
+  const { recording } = await startRecording(root, { workingDirectory: project.presentation.workspace?.workingDirectory, insert: insertionPoint(project, 0) });
+  fs.writeFileSync(path.join(work, 'notes.md'), 'before\nafter\n');
+  const next = await recordStep(root, recording, 'Notes', pendingChanges(recording, await captureRecording(root, recording)));
+  return { root, project, recording: next };
+}
+
+test('a recording is added to the presentation on disk and taken back', async () => {
+  const useSnapshot = (root: string) => {
+    const config = path.join(root, '.better-live-coding', 'presentation.json');
+    const presentation = JSON.parse(fs.readFileSync(config, 'utf8'));
+    const { initialDirectory, workingDirectory = '.' } = presentation.workspace;
+    delete presentation.workspace.initialDirectory;
+    delete presentation.workspace.finalDirectory;
+    fs.cpSync(path.join(root, initialDirectory), path.join(root, workingDirectory), { recursive: true });
+    fs.writeFileSync(config, JSON.stringify(presentation, null, 2));
+  };
+  const root = tempDir();
+  await copyTree(path.join(ROOT, 'examples', 'basic-typescript'), root);
+  useSnapshot(root);
+  assert.equal(hasStoredStart((await loadProject(root)).project!), false);
+  await generateCheckpointFiles(root, { capture: true });
+  const { project, recording } = await (async () => {
+    const example = await exampleWithRecording((target) => {
+      useSnapshot(target);
+      fs.cpSync(path.join(root, '.better-live-coding', 'checkpoints'), path.join(target, '.better-live-coding', 'checkpoints'), { recursive: true });
+    });
+    fs.rmSync(root, { recursive: true });
+    fs.cpSync(example.root, root, { recursive: true });
+    return example;
+  })();
+  const read = (name: string) => fs.readFileSync(path.join(root, name), 'utf8');
+  const before = [read('.better-live-coding/presentation.json'), read(INITIAL_SNAPSHOT)];
+  const reloaded = (await loadRecording(root))!;
+  assert.deepEqual(reloaded.insert, recording.insert, 'the place survives a reload');
+  const result = await insertRecording(root, reloaded);
+  assert.ok(result.status === 'inserted');
+  assert.deepEqual([result.first, result.emptied], [1, []]);
+  const { checkpoints } = (await loadProject(root)).project!;
+  assert.equal(checkpoints!.steps.length, project.checkpoints!.steps.length + 1);
+  assert.deepEqual(checkpoints!.states.map((state) => state['notes.md']).slice(0, 4), ['before\n', 'before\n', 'before\nafter\n', 'before\nafter\n']);
+  assert.ok(!(await validateProject(root)).diagnostics.some((item) => item.severity === 'error' || /manifest/.test(item.message)));
+  await assert.rejects(insertRecording(root, reloaded), /was changed since/);
+  await undoPresentationEdit(root, result.change);
+  assert.deepEqual([read('.better-live-coding/presentation.json'), read(INITIAL_SNAPSHOT)], before);
+});
+
+test('a starting folder without the new file is not filled up silently', async () => {
+  const { root, project, recording } = await exampleWithRecording();
+  const directory = project.presentation.workspace!.initialDirectory!;
+  await assert.rejects(insertRecording(root, recording), /notes\.md is new to the presentation/);
+  fs.writeFileSync(path.join(root, directory, 'notes.md'), 'before\r\n');
+  const result = await insertRecording(root, recording);
+  assert.ok(result.status === 'inserted');
+  assert.equal((await loadProject(root)).project!.checkpoints!.states.at(-1)!['notes.md'], 'before\nafter\n');
 });

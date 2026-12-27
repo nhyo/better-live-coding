@@ -71,7 +71,7 @@ toolbar also has undo and discard. When you are not recording and the folder has
 
 Each step replays the *result* of your edits, not typos and detours. Within a step, new files come first, then edits from
 top to bottom, then deletions; adjust `presentation.json` if you want to explain it in another order. An existing
-presentation is renamed to a backup, never overwritten. A recording survives a window reload.
+presentation is renamed to a backup, never overwritten; to add steps to it instead, see [Record more steps](#record-more-steps). A recording survives a window reload.
 
 Recording saves and reads the text files of the chosen folder and stores a copy in `.better-live-coding/recording.json`
 until you finish or discard it. Environment files, credentials, `node_modules` and VCS folders are never recorded;
@@ -119,6 +119,21 @@ window was opened.
 Large pieces of code and new files are listed block by block when you split a step: functions, the methods of a class and other
 sections between blank lines. A method always brings the frame of its class. Code without blank lines in between stays in one
 piece, and changes that build on each other cannot be separated.
+
+### Record more steps
+
+You do not have to start over to add something. Choose a step and *Record new steps after this one* (for the first step also
+*before this one*):
+
+1. Your files switch to the state after that step. The files that will be rewritten are listed first; code that is not part of the
+   presentation would be lost, so commit or copy it before you confirm.
+2. Write code and use **Record Step** as in any recording, as often as you like.
+3. **Finish Recording** puts the new steps into place and adapts the steps after them. If a later step changes the same place, a
+   dialog shows both versions and you decide. *Undo the last edit* takes all new steps back.
+
+The other entries of *Edit Steps* wait until the recording is finished or discarded. Discarding leaves the presentation as it was;
+your files keep what you wrote. With `workspace.initialDirectory`, a file that the presentation did not use before must be in that
+folder too, as it was before the new steps.
 
 ### Remove a step
 

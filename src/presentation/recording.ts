@@ -74,6 +74,18 @@ export interface Recording {
   exclude: string[];
   initial: RecordedFiles;
   steps: RecordedStep[];
+  /** The steps are added to the existing presentation instead of becoming a new one. */
+  insert?: InsertionPoint;
+}
+
+export interface InsertionPoint {
+  /** Id of the step before the new ones; empty = before the first step. */
+  after: string;
+  /** Title of that step, for display. */
+  title: string;
+  /** The presentation the recording belongs to. */
+  presentationHash: string;
+  startHash: string;
 }
 
 export interface Capture {
@@ -285,6 +297,10 @@ export async function loadRecording(root: string): Promise<Recording | undefined
   if (data?.version !== 1 || typeof data.workingDirectory !== 'string' || !data.initial || !Array.isArray(data.steps) || !Array.isArray(data.exclude)) {
     throw new RecordingError(t('{0} is not a recording this version understands.', RECORDING_FILE));
   }
+  const { insert } = data;
+  if (insert !== undefined && (typeof insert !== 'object' || insert === null || ![insert.after, insert.title, insert.presentationHash, insert.startHash].every((value) => typeof value === 'string'))) {
+    throw new RecordingError(t('{0} is not a recording this version understands.', RECORDING_FILE));
+  }
   // The file can be edited or come with a repository: never follow it outside the workspace.
   data.workingDirectory = normalizeRelativePath(data.workingDirectory, 'workingDirectory');
   return data;
@@ -300,7 +316,7 @@ async function saveRecording(root: string, recording: Recording): Promise<void> 
 
 export async function startRecording(
   root: string,
-  options: { workingDirectory?: string; exclude?: string[]; configFile?: string } = {}
+  options: { workingDirectory?: string; exclude?: string[]; configFile?: string; insert?: InsertionPoint } = {}
 ): Promise<{ recording: Recording; skipped: string[] }> {
   if (await exists(path.join(root, RECORDING_FILE))) throw new RecordingError(t('A recording is already in progress.'));
   const recording: Recording = {
@@ -308,7 +324,8 @@ export async function startRecording(
     workingDirectory: normalizeRelativePath(options.workingDirectory || '.', 'workingDirectory'),
     exclude: options.exclude ?? DEFAULT_RECORDING_EXCLUDE,
     initial: {},
-    steps: []
+    steps: [],
+    ...(options.insert ? { insert: options.insert } : {})
   };
   const capture = await captureRecording(root, recording, options.configFile);
   recording.initial = capture.files;

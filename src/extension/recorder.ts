@@ -8,6 +8,7 @@ import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { exists } from '../checkpoints/fileStore';
+import { insertionPoint } from '../presentation/editSteps';
 import {
   Capture,
   DEFAULT_RECORDING_EXCLUDE,
@@ -39,7 +40,11 @@ export function recordingExclude(): string[] {
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : DEFAULT_RECORDING_EXCLUDE;
 }
 
+/** Adds a finished recording to its presentation. False when the user wants to go on recording. */
+export type InsertRecording = (root: string, recording: Recording) => Promise<boolean>;
+
 export class Recorder implements vscode.Disposable {
+  insertRecording: InsertRecording | undefined;
   private recording: Recording | undefined;
   private root: string | undefined;
   private busy = false;
@@ -138,16 +143,42 @@ export class Recorder implements vscode.Disposable {
         if (choice !== t('Start Recording')) return;
       }
       await this.saveEditors(path.resolve(root, workingDirectory));
-      const { recording, skipped } = await startRecording(root, { workingDirectory, exclude: recordingExclude(), configFile });
-      this.recording = recording;
-      this.root = root;
-      this.live = { files: recording.initial, skipped };
-      this.watch();
-      await this.refresh();
-      this.controller.output.appendLine(`Recording started: ${Object.keys(recording.initial).length} text files in ${workingDirectory}.`);
-      if (skipped.length > 0) this.controller.output.appendLine(`  Not recorded (binary, not UTF-8 or too large): ${skipped.join(', ')}`);
+      await this.begin(root, await startRecording(root, { workingDirectory, exclude: recordingExclude(), configFile }));
       vscode.window.showInformationMessage(t('Recording. Write code as usual and run "Record Step" whenever a step is finished.'));
     });
+  }
+
+  /** Records steps that are added to the presentation after step `after` (`START`: before the first one). `confirmed` skips the question. */
+  startInsertion(root: string, after: number, confirmed = false): Promise<void> {
+    return this.exclusive(async () => {
+      if (this.controller.presenting) {
+        vscode.window.showWarningMessage(t('Exit presentation mode before recording.'));
+        return;
+      }
+      await this.resume();
+      if (this.recording) {
+        vscode.window.showInformationMessage(t('A recording is already in progress. Use "Record Step" after each finished step.'));
+        return;
+      }
+      const project = await this.controller.goTo(root, after + 1, confirmed);
+      if (!project) return;
+      await this.saveEditors(project.workingDirectory);
+      const insert = insertionPoint(project, after);
+      const { workingDirectory } = project.presentation.workspace ?? {};
+      await this.begin(root, await startRecording(root, { workingDirectory, exclude: recordingExclude(), configFile: this.controller.configFile(), insert }));
+      const place = insert.after ? t('Recording new steps after "{0}".', insert.title) : t('Recording new steps before the first one.');
+      vscode.window.showInformationMessage(`${place} ${t('Write code as usual and run "Record Step" whenever a step is finished. "Finish Recording" adds the steps to the presentation.')}`);
+    });
+  }
+
+  private async begin(root: string, { recording, skipped }: { recording: Recording; skipped: string[] }): Promise<void> {
+    this.recording = recording;
+    this.root = root;
+    this.live = { files: recording.initial, skipped };
+    this.watch();
+    await this.refresh();
+    this.controller.output.appendLine(`Recording started: ${Object.keys(recording.initial).length} text files in ${recording.workingDirectory}.`);
+    if (skipped.length > 0) this.controller.output.appendLine(`  Not recorded (binary, not UTF-8 or too large): ${skipped.join(', ')}`);
   }
 
   /** `title` skips the input box (used by tests and other extensions). */
@@ -202,6 +233,13 @@ export class Recorder implements vscode.Disposable {
       }
       if (this.stepCount === 0) {
         vscode.window.showInformationMessage(t('Nothing has been recorded yet.'));
+        return;
+      }
+      if (this.recording!.insert) {
+        if (!(await this.insertRecording?.(this.root!, this.recording!))) return;
+        await discardRecording(this.root!);
+        this.clear();
+        await this.refresh();
         return;
       }
       const name =

@@ -15,7 +15,8 @@ export function activate(context: vscode.ExtensionContext): { controller: Contro
   const recorder = new Recorder(controller);
   const recordingView = new RecordingView(recorder);
   const gitImporter = new GitImporter(controller, recorder);
-  const stepEditor = new StepEditor(controller);
+  const stepEditor = new StepEditor(controller, recorder);
+  recorder.insertRecording = (root, recording) => stepEditor.insert(root, recording);
   const handoutExporter = new HandoutExporter(controller);
   controller.recorder = recorder;
   context.subscriptions.push(controller, recorder, recordingView, stepEditor, vscode.window.registerWebviewViewProvider(PreviewViewProvider.viewId, preview));

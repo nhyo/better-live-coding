@@ -13,6 +13,8 @@ import {
   correctStepFile,
   correctableStart,
   editPresentationFile,
+  hasStoredStart,
+  insertRecording,
   locateStep,
   removeStepFromFile,
   sameBeginning,
@@ -20,12 +22,14 @@ import {
   undoPresentationEdit
 } from '../presentation/editSteps';
 import { Resolution } from '../presentation/improvise';
+import { Recording } from '../presentation/recording';
 import { FileSet } from '../engine/operations';
 import { loadProject } from '../presentation/project';
 import { Revision, START, correctableFiles } from '../presentation/reviseStep';
 import { stepParts } from '../presentation/splitStep';
 import { t } from '../utilities/l10n';
 import { Controller, excerpt } from './controller';
+import type { Recorder } from './recorder';
 import { StepCodeFiles, StepFile } from './stepCode';
 
 export class StepEditor {
@@ -36,7 +40,10 @@ export class StepEditor {
   private readonly corrections = new Map<string, CorrectionBase>();
   readonly code: StepCodeFiles;
 
-  constructor(private readonly controller: Controller) {
+  constructor(
+    private readonly controller: Controller,
+    private readonly recorder: Recorder
+  ) {
     this.code = new StepCodeFiles(controller, (target, text, manual) => this.correct(target, text, manual));
   }
 
@@ -55,6 +62,7 @@ export class StepEditor {
       return;
     }
     const root = folder.uri.fsPath;
+    this.requireNoInsertion(root);
     let current = 0;
     for (;;) {
       const presentation = await this.read(root);
@@ -74,7 +82,11 @@ export class StepEditor {
       }
       current = step;
       const files = project?.checkpoints ? correctableFiles(project.checkpoints, step) : [];
-      const edit = await promptEdit(presentation, step, files.length > 0, project?.checkpoints?.states[step]);
+      const edit = await promptEdit(presentation, step, files.length > 0, project !== undefined && project.workingDirectoryExists && hasStoredStart(project), project?.checkpoints?.states[step]);
+      if (edit === 'recordAfter' || edit === 'recordBefore') {
+        await this.recorder.startInsertion(root, edit === 'recordAfter' ? step : START);
+        return;
+      }
       if (edit === 'remove') {
         await this.remove(root, step);
         continue;
@@ -108,7 +120,12 @@ export class StepEditor {
     const configFile = this.controller.configFile();
     let result = await removeStepFromFile(root, step, { configFile, resolution });
     if (result.status === 'conflict') {
-      const choice = await askAfterRemoval(result.conflicts);
+      const choice = await decide(
+        result.conflicts,
+        (steps) => t('Step {0} changes code that the removed step wrote. Which version should it end with?', steps),
+        (item) => t('Step {0}, {1}\nWithout the removed step:\n{2}\n\nThis step so far:\n{3}', item.step + 1, item.file, excerpt(item.mine), excerpt(item.script)),
+        t('Leave the Code Out')
+      );
       if (!choice) return;
       this.requireEditable(root);
       result = await removeStepFromFile(root, step, { configFile, resolution: choice });
@@ -126,6 +143,40 @@ export class StepEditor {
         : [])
     ];
     if (notes.length > 0) void vscode.window.showWarningMessage(notes.join(' '));
+  }
+
+  /** Adds the steps of a finished recording. False when the user wants to decide later and go on recording. */
+  async insert(root: string, recording: Recording, resolution?: Resolution): Promise<boolean> {
+    this.requireConfigSaved(root);
+    const configFile = this.controller.configFile();
+    let result = await insertRecording(root, recording, { configFile, resolution });
+    if (result.status === 'conflict') {
+      const choice = await decide(
+        result.conflicts,
+        (steps) => t('Step {0} changes the same place as your new steps. Which version should it end with?', steps),
+        (item) => t('Step {0}, {1}\nYour new steps:\n{2}\n\nThis step so far:\n{3}', item.step + 1, item.file, excerpt(item.mine), excerpt(item.script)),
+        t('Keep My New Code')
+      );
+      if (!choice) return false;
+      this.requireConfigSaved(root);
+      result = await insertRecording(root, recording, { configFile, resolution: choice });
+      if (result.status === 'conflict') return false;
+    }
+    const { change, first, emptied } = result;
+    this.changes.set(root, [...(this.changes.get(root) ?? []), change]);
+    await this.controller.reloadPreview(root);
+    await this.code.refresh();
+    const count = recording.steps.length;
+    const message = [
+      count === 1 ? t('Added step {0} to the presentation.', first + 1) : t('Added steps {0} to {1} to the presentation.', first + 1, first + count),
+      ...(emptied.length > 0 ? [t('These steps had nothing left to do and were removed: {0}.', emptied.join(', '))] : [])
+    ].join(' ');
+    // Not awaited: the steps are added, the buttons are optional follow-ups.
+    void vscode.window.showInformationMessage(message, t('Continue from Here'), t('Edit Steps')).then(async (choice) => {
+      if (choice === t('Continue from Here')) await vscode.commands.executeCommand('betterLiveCoding.start');
+      if (choice === t('Edit Steps')) await vscode.commands.executeCommand('betterLiveCoding.editSteps');
+    });
+    return true;
   }
 
   /** `START` opens a starting file. */
@@ -154,7 +205,12 @@ export class StepEditor {
     if (result.status === 'conflict') {
       // Automatic saving must not interrupt typing with a dialog.
       if (!manual) throw new Error(t('Not saved yet: a later step changes the same place. Save the file yourself to decide.'));
-      const choice = await askForResolution(result.conflicts);
+      const choice = await decide(
+        result.conflicts,
+        (steps) => t('Step {0} changes the place you corrected. Which version should it end with?', steps),
+        (item) => t('Step {0}, {1}\nYour correction:\n{2}\n\nThis step so far:\n{3}', item.step + 1, item.file, excerpt(item.mine), excerpt(item.script)),
+        t('Keep My Correction')
+      );
       if (!choice) throw new Error(t('Not saved, because a later step changes the same place.'));
       this.requireEditable(root);
       result = await correctStepFile(root, { ...target, text }, { ...options, resolution: choice, rename });
@@ -216,6 +272,17 @@ export class StepEditor {
 
   private requireEditable(root: string): void {
     if (this.controller.presenting) throw new Error(t('Exit presentation or practice mode before editing the steps.'));
+    this.requireNoInsertion(root);
+    this.requireConfigSaved(root);
+  }
+
+  /** The new steps are recorded on top of the presentation as it is now. */
+  private requireNoInsertion(root: string): void {
+    const current = this.recorder.current;
+    if (current?.root === root && current.recording.insert) throw new Error(t('You are recording new steps for this presentation. Finish or discard the recording first.'));
+  }
+
+  private requireConfigSaved(root: string): void {
     this.requireSaved(root, this.controller.configFile());
   }
 
@@ -269,45 +336,20 @@ function pickStep(presentation: Presentation, active: number, undoable: number, 
   });
 }
 
-async function askForResolution(conflicts: Revision['conflicts']): Promise<Resolution | undefined> {
+type LaterConflict = Revision['conflicts'][number];
+
+/** Asks which version the later steps should end with. */
+async function decide(conflicts: LaterConflict[], question: (steps: string) => string, describe: (item: LaterConflict) => string, keepMine: string): Promise<Resolution | undefined> {
   const steps = [...new Set(conflicts.map((item) => item.step + 1))].join(', ');
-  const choice = await vscode.window.showWarningMessage(
-    t('Step {0} changes the place you corrected. Which version should it end with?', steps),
-    {
-      modal: true,
-      detail: conflicts
-        .slice(0, 3)
-        .map((item) => t('Step {0}, {1}\nYour correction:\n{2}\n\nThis step so far:\n{3}', item.step + 1, item.file, excerpt(item.mine), excerpt(item.script)))
-        .join('\n\n')
-    },
-    t('Keep My Correction'),
-    t('Keep the Later Step')
-  );
-  return choice === t('Keep My Correction') ? 'mine' : choice === t('Keep the Later Step') ? 'script' : undefined;
+  const choice = await vscode.window.showWarningMessage(question(steps), { modal: true, detail: conflicts.slice(0, 3).map(describe).join('\n\n') }, keepMine, t('Keep the Later Step'));
+  return choice === keepMine ? 'mine' : choice === t('Keep the Later Step') ? 'script' : undefined;
 }
 
-async function askAfterRemoval(conflicts: Revision['conflicts']): Promise<Resolution | undefined> {
-  const steps = [...new Set(conflicts.map((item) => item.step + 1))].join(', ');
-  const choice = await vscode.window.showWarningMessage(
-    t('Step {0} changes code that the removed step wrote. Which version should it end with?', steps),
-    {
-      modal: true,
-      detail: conflicts
-        .slice(0, 3)
-        .map((item) => t('Step {0}, {1}\nWithout the removed step:\n{2}\n\nThis step so far:\n{3}', item.step + 1, item.file, excerpt(item.mine), excerpt(item.script)))
-        .join('\n\n')
-    },
-    t('Leave the Code Out'),
-    t('Keep the Later Step')
-  );
-  return choice === t('Leave the Code Out') ? 'mine' : choice === t('Keep the Later Step') ? 'script' : undefined;
-}
-
-async function promptEdit(presentation: Presentation, index: number, correctable: boolean, start?: FileSet): Promise<StepEdit | 'code' | 'remove' | undefined> {
+async function promptEdit(presentation: Presentation, index: number, correctable: boolean, recordable: boolean, start?: FileSet): Promise<StepEdit | 'code' | 'remove' | 'recordAfter' | 'recordBefore' | undefined> {
   const at = locateStep(presentation, index);
   const chapter = presentation.chapters[at.chapter];
   const step = chapter.steps[at.step];
-  const labels: Record<StepEdit['kind'] | 'code' | 'remove', [string, string | undefined]> = {
+  const labels: Record<StepEdit['kind'] | 'code' | 'remove' | 'recordAfter' | 'recordBefore', [string, string | undefined]> = {
     code: [t('$(code) Correct the code'), t('later steps are adapted')],
     title: [t('$(edit) Change the title'), step.title],
     objective: [t('$(note) Describe the objective'), step.objective],
@@ -315,6 +357,8 @@ async function promptEdit(presentation: Presentation, index: number, correctable
     split: [t('$(split-horizontal) Split the step'), start && t('{0} parts', stepParts(step, start).length)],
     moveUp: [t('$(arrow-up) Move up'), at.step > 0 ? t('before "{0}"', chapter.steps[at.step - 1].title) : undefined],
     moveDown: [t('$(arrow-down) Move down'), at.step + 1 < chapter.steps.length ? t('after "{0}"', chapter.steps[at.step + 1].title) : undefined],
+    recordAfter: [t('$(record) Record new steps after this one'), undefined],
+    recordBefore: [t('$(record) Record new steps before this one'), undefined],
     remove: [t('$(trash) Remove the step'), t('later steps are adapted')],
     chapterTitle: [t('$(book) Rename the chapter'), chapter.title],
     splitChapter: [t('$(split-vertical) Start a new chapter here'), undefined],
@@ -324,12 +368,12 @@ async function promptEdit(presentation: Presentation, index: number, correctable
   const kinds = availableEdits(presentation, index).filter((kind) => start || !['split', 'moveUp', 'moveDown'].includes(kind));
   const removable = start !== undefined && presentation.chapters.some((item) => item !== chapter || item.steps.length > 1);
   const picked = await vscode.window.showQuickPick(
-    [...kinds, ...(correctable ? (['code'] as const) : []), ...(removable ? (['remove'] as const) : [])].map((kind) => ({ label: labels[kind][0], description: labels[kind][1], kind_: kind })),
+    [...kinds, ...(correctable ? (['code'] as const) : []), ...(start && recordable ? (['recordAfter', ...(index === 0 ? (['recordBefore'] as const) : [])] as const) : []), ...(removable ? (['remove'] as const) : [])].map((kind) => ({ label: labels[kind][0], description: labels[kind][1], kind_: kind })),
     { title: `${index + 1}. ${step.title}`, placeHolder: t('What do you want to change?') }
   );
   if (!picked) return undefined;
   const kind = picked.kind_;
-  if (kind === 'code' || kind === 'remove') return kind;
+  if (kind === 'code' || kind === 'remove' || kind === 'recordAfter' || kind === 'recordBefore') return kind;
   if (kind === 'moveUp' || kind === 'moveDown' || kind === 'merge' || kind === 'joinChapter') return { kind, step: index };
   if (kind === 'objective') {
     const objective = await vscode.window.showInputBox({

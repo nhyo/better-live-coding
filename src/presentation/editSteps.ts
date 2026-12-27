@@ -1,13 +1,13 @@
 /**
  * Changes how a presentation is divided and described. These edits never change
  * the finished code; only `correctStepFile` does, for a place the author corrected in
- * a step or in a starting file, and `removeStepFromFile`.
+ * a step or in a starting file, `removeStepFromFile` and `insertRecording`.
  */
 
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
-import { CheckpointSet, InitialSnapshot } from '../checkpoints/checkpoints';
-import { exists, resolveInside } from '../checkpoints/fileStore';
+import { CheckpointSet, InitialSnapshot, hashFiles, hashPresentation } from '../checkpoints/checkpoints';
+import { exists, readDeclared, resolveInside } from '../checkpoints/fileStore';
 import { generateCheckpointFiles } from '../checkpoints/generate';
 import { CONFIG_FILE, parsePresentation, validatePresentationObject } from '../config/load';
 import { Presentation, Step } from '../config/types';
@@ -15,9 +15,10 @@ import { FileSet, applyStep } from '../engine/operations';
 import { isInside } from '../utilities/paths';
 import { t } from '../utilities/l10n';
 import { BOM, applyEol, normalizeEol } from '../utilities/text';
-import { Removal, removeStep, swapSteps } from './arrangeSteps';
+import { Insertion, Removal, insertSteps, removeStep, swapSteps } from './arrangeSteps';
 import { Resolution } from './improvise';
 import { INITIAL_SNAPSHOT, MANIFEST, Project, loadProject } from './project';
+import { InsertionPoint, Recording } from './recording';
 import { Revision, START, correctableFiles, reviseStep } from './reviseStep';
 import { canSplit, splitStep } from './splitStep';
 
@@ -198,6 +199,53 @@ export async function removeStepFromFile(root: string, step: number, options: { 
   return { status: 'removed', change: { before: source, after: text }, emptied, missing };
 }
 
+/** Where new steps go: after step `after`, or before the first one with `START`. */
+export function insertionPoint({ presentation, checkpoints }: Project, after: number): InsertionPoint {
+  const step = after === START ? undefined : checkpoints!.steps[after].step;
+  return { after: step?.id ?? START_ID, title: step?.title ?? '', presentationHash: hashPresentation(presentation), startHash: hashFiles(checkpoints!.states[0]) };
+}
+
+/** `first` is the position of the first new step. */
+export type InsertionResult = { status: 'conflict'; conflicts: Insertion['conflicts'] } | { status: 'inserted'; change: FileChange; first: number; emptied: string[] };
+
+/** Adds the steps of a recording with an `insert` point to the presentation file. */
+export async function insertRecording(root: string, recording: Recording, options: { configFile?: string; resolution?: Resolution } = {}): Promise<InsertionResult> {
+  const configFile = options.configFile ?? CONFIG_FILE;
+  const target = path.resolve(root, configFile);
+  if (!isInside(path.resolve(root), target)) throw new Error(t('{0} is outside the workspace folder.', configFile));
+  const source = await fs.readFile(target, 'utf8');
+  const { project, diagnostics } = await loadProject(root, { configFile });
+  if (!project?.checkpoints) throw new Error(diagnostics.find((item) => item.severity === 'error')?.message ?? t('unknown error'));
+  const { insert } = recording;
+  const { checkpoints } = project;
+  const after = insert?.after === START_ID ? START : checkpoints.steps.findIndex((flat) => flat.step.id === insert?.after);
+  if (!insert || insert.presentationHash !== hashPresentation(project.presentation) || insert.startHash !== hashFiles(checkpoints.states[0])) {
+    throw new Error(t('The presentation was changed since you started to add steps. Take that change back, or discard the recording.'));
+  }
+  const { presentation, conflicts, emptied, added } = insertSteps(project.presentation, checkpoints, recording, after, options.resolution);
+  if (conflicts.length > 0 && !options.resolution) return { status: 'conflict', conflicts };
+  const failure = validatePresentationObject(presentation).diagnostics.find((item) => item.severity === 'error');
+  if (failure) throw new Error(failure.message);
+
+  const change: FileChange = { before: source, after: serialize(source, presentation) };
+  if (Object.keys(added).length > 0) {
+    if (project.initial.source === 'snapshot') {
+      const before = await fs.readFile(path.join(root, INITIAL_SNAPSHOT), 'utf8');
+      const snapshot = JSON.parse(before) as InitialSnapshot;
+      Object.assign(snapshot.files, added);
+      change.start = { file: INITIAL_SNAPSHOT, before, after: `${JSON.stringify(snapshot, null, 2)}\n` };
+    } else {
+      // The folder belongs to the author, so it is not filled up behind their back.
+      const directory = presentation.workspace!.initialDirectory!;
+      const stored = await readDeclared(path.resolve(root, directory), Object.keys(added));
+      const wrong = Object.keys(added).find((file) => (stored[file] === undefined ? null : normalizeEol(stored[file])) !== (added[file]?.text ?? null));
+      if (wrong) throw new Error(t('{0} is new to the presentation, and "{1}" does not contain it as it was before your steps. Update that folder, then finish again.', wrong, directory));
+    }
+  }
+  await writeChange(root, change, target, configFile);
+  return { status: 'inserted', change, first: after + 1, emptied };
+}
+
 /** Where a series of corrections to the same file of a step began. */
 export interface CorrectionBase {
   change: FileChange;
@@ -213,11 +261,15 @@ export type CorrectionResult =
   | { status: 'conflict'; conflicts: Revision['conflicts'] }
   | { status: 'saved'; base: CorrectionBase; step: number; leftovers: Revision['leftovers'] };
 
-/** Starting files that can be corrected. A starting state that was never recorded is just the working files. */
-export function correctableStart({ root, initial, checkpoints, presentation, workingDirectory }: Project): string[] {
-  if (!checkpoints || initial.source === 'workingDirectory') return [];
-  if (initial.source === 'initialDirectory' && path.resolve(root, presentation.workspace!.initialDirectory!) === path.resolve(workingDirectory)) return [];
-  return correctableFiles(checkpoints, START);
+/** Whether the starting files are stored apart from the working files, which a starting state that was never recorded is not. */
+export function hasStoredStart({ root, initial, presentation, workingDirectory }: Project): boolean {
+  if (initial.source === 'initialDirectory') return path.resolve(root, presentation.workspace!.initialDirectory!) !== path.resolve(workingDirectory);
+  return initial.source === 'snapshot';
+}
+
+/** Starting files that can be corrected. */
+export function correctableStart(project: Project): string[] {
+  return project.checkpoints && hasStoredStart(project) ? correctableFiles(project.checkpoints, START) : [];
 }
 
 /** Where a starting file is stored, relative to the workspace folder. */
