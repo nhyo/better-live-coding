@@ -65,6 +65,12 @@ jobs:
       - name: Run extension host tests (Windows)
         if: runner.os == 'Windows'
         run: node out/test/integration/runTest.js
+      - name: Run window tests (Linux)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a node out/test/integration/uiTest.js
+      - name: Run window tests (Windows)
+        if: runner.os == 'Windows'
+        run: node out/test/integration/uiTest.js
 
   package:
     name: Package VSIX

@@ -2,7 +2,7 @@
 
 Automated coverage: unit tests (engine, checkpoints, configuration, pacing, session behaviour), headless full replays
 of the example, and integration suites that drive the example, a recording, a Git import and a practice session through the real extension commands inside a VS
-Code extension host. The following behaviours involve real keyboard focus or visual judgement and should be checked by
+Code extension host. A window test (`npm run test:ui`) presses the keys and buttons of the main dialogs in English. The following behaviours involve real keyboard focus or visual judgement and should be checked by
 a person before presenting:
 
 - [ ] Pressing **Enter** in an editor runs the next step only while presentation mode is on.

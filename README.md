@@ -429,6 +429,7 @@ npm run validate:schema       # Ajv strict compile + examples against the schema
 npm run validate:examples     # full Validate Presentation on every example
 npm run replay -- examples/basic-typescript --scenario   # headless full replay with Human Mode timing
 npm run test:integration      # real VS Code extension host (downloads VS Code unless VSCODE_EXECUTABLE is set)
+npm run test:ui               # keys and clicks in a real VS Code window, including the dialogs
 npm run scan                  # secret / local-path scan
 npm run package               # build the VSIX
 ```
@@ -440,7 +441,8 @@ escapes, missing and ambiguous anchors, every operation type, multi-operation tr
 state machine, double-Enter protection, pause/resume, skip, restart, checkpoint restore, unexpected-modification
 detection, LF/CRLF, save-without-formatting, own-edit suppression, deterministic Human Mode, both paces and their
 automatic classification, final-directory validation, untouched undeclared files and `.env.local` isolation. The
-integration suites drive the example, a recording, a Git import and a practice session end-to-end in a real VS Code with aggressive save participants enabled. CI runs
+integration suites drive the example, a recording, a Git import and a practice session end-to-end in a real VS Code with aggressive save participants enabled. The
+window test answers the dialogs like a user and checks the files afterwards. CI runs
 everything on Windows and Linux.
 
 ## Architecture
