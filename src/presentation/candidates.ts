@@ -36,7 +36,7 @@ export interface CandidateReport {
   groups: CandidateGroup[];
 }
 
-interface Hunk {
+export interface Hunk {
   /** Line indexes in the old file [oldStart, oldEnd). */
   oldStart: number;
   oldEnd: number;

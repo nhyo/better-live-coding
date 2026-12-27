@@ -19,6 +19,7 @@ import { CONFIG_README, STARTER_PRESENTATION } from '../presentation/template';
 import { isInside } from '../utilities/paths';
 import { PreviewViewProvider } from './previewView';
 import { VscodeHost } from './vscodeHost';
+import { Resolution } from '../presentation/improvise';
 import { t } from '../utilities/l10n';
 
 const CONTEXT_ACTIVE = 'betterLiveCoding.presentationMode';
@@ -175,18 +176,26 @@ export class Controller implements vscode.Disposable {
       const manifestIndex = await this.manifestCheckpoint(root);
       const fallback = manifestIndex >= 0 ? manifestIndex : saved ? Math.min(saved.completedSteps, project.checkpoints.steps.length) : 0;
       const files = await this.session.filesChangedBy(fallback);
+      // Between two steps the difference can only be the presenter's own edits.
+      const resumable = saved !== undefined && !saved.running;
       const label = this.checkpointLabel(fallback);
       const choice = await vscode.window.showWarningMessage(
         t('The presentation files do not match any checkpoint{0}. Restore {1}?', saved?.running ? t(' (a step was interrupted)') : '', label),
         { modal: true, detail: t('Only these declared files will be rewritten:\n{0}\n\nNo other file is touched.', files.map((file) => `• ${file}`).join('\n')) },
-        t('Restore')
+        t('Restore'),
+        ...(resumable ? [t('Keep My Edits')] : [])
       );
-      if (choice !== t('Restore')) {
+      if (choice === t('Keep My Edits') && resumable) {
+        index = saved!.completedSteps;
+        this.session.machine.restore(index);
+        for (const file of await this.session.filesChangedBy(index)) this.session.noteExternalChange(file);
+      } else if (choice === t('Restore')) {
+        await this.session.restore(fallback);
+        index = fallback;
+      } else {
         this.session = undefined;
         return false;
       }
-      await this.session.restore(fallback);
-      index = fallback;
     } else {
       this.session.machine.restore(index);
     }
@@ -213,7 +222,7 @@ export class Controller implements vscode.Disposable {
     return this.active;
   }
 
-  async nextStep(): Promise<void> {
+  async nextStep(resolution?: Resolution): Promise<void> {
     if (!this.active || !this.session) {
       if (await this.start()) return;
       return;
@@ -227,7 +236,7 @@ export class Controller implements vscode.Disposable {
       vscode.window.showInformationMessage(t('All presentation steps are complete.'));
       return;
     }
-    const pending = this.session.next();
+    const pending = this.session.next(resolution);
     await this.setContext();
     this.refreshPreview();
     const result = await pending;
@@ -244,17 +253,15 @@ export class Controller implements vscode.Disposable {
       case 'finished':
         vscode.window.showInformationMessage(t('All presentation steps are complete.'));
         break;
-      case 'unexpected-changes': {
-        this.updateStatus(t('Unexpected edits detected'));
+      case 'conflict': {
         const choice = await vscode.window.showWarningMessage(
-          t('Declared files changed since {0}. Restore it and run the step?', this.checkpointLabel(result.checkpoint)),
-          { modal: true, detail: t('Files that will be rewritten:\n{0}', result.files.map((file) => `• ${file}`).join('\n')) },
-          t('Restore and Continue')
+          t('Your edits overlap the step "{0}". Which version should stay there?', result.step.step.title),
+          { modal: true, detail: result.conflicts.slice(0, 3).map((item) => t('{0}\nYour version:\n{1}\n\nScript:\n{2}', item.file, excerpt(item.mine), excerpt(item.script))).join('\n\n') },
+          t('Keep Mine'),
+          t('Use the Script')
         );
-        if (choice === t('Restore and Continue')) {
-          await session.restore(result.checkpoint);
-          this.updateStatus();
-          await this.nextStep();
+        if (choice && this.active) {
+          await this.nextStep(choice === t('Keep Mine') ? 'mine' : 'script');
           return;
         }
         break;
@@ -264,19 +271,21 @@ export class Controller implements vscode.Disposable {
         const choice = await vscode.window.showErrorMessage(
           t('Step "{0}" stopped: {1}', result.step.step.title, result.message),
           { modal: true, detail: result.files.length ? t('Changed files: {0}', result.files.join(', ')) : undefined },
-          t('Restore {0}', this.checkpointLabel(result.checkpoint))
+          t('Undo This Step')
         );
-        if (choice) await session.restore(result.checkpoint);
+        if (choice) await session.rollBack();
         break;
       }
       case 'aborted':
-        this.output.appendLine(`Step "${result.step.step.id}" interrupted; ${this.checkpointLabel(result.checkpoint)} restored.`);
+        this.output.appendLine(`Step "${result.step.step.id}" interrupted and undone.`);
         break;
       case 'skipped':
       case 'completed': {
         this.output.appendLine(`Step "${result.step.step.id}" ${result.status} · now at ${this.checkpointLabel(result.checkpoint)}.`);
+        if (session.improvised.length > 0) this.output.appendLine(`Kept your edits in ${session.improvised.join(', ')}.`);
         const next = session.nextStep;
         if (next) vscode.window.setStatusBarMessage(t('✓ {0} · Enter for "{1}"', result.step.step.title, next.step.title), 5000);
+        else if (session.improvised.length > 0) vscode.window.showInformationMessage(t('All live-coding steps are complete. Your own edits were kept.'));
         else vscode.window.showInformationMessage(t('All live-coding steps are complete and verified.'));
         break;
       }
@@ -488,9 +497,14 @@ export class Controller implements vscode.Disposable {
     const file = this.host.relative(event.document.uri);
     if (!file || !this.session.checkpoints.files.includes(file)) return;
     if (this.host.suppressor.isOwnChange(file, event.document.version)) return;
+    if (this.session.running) return; // The runner checks the document before it continues.
+    const known = this.session.improvised.includes(file);
     this.session.noteExternalChange(file);
-    this.updateStatus(t('External edit in {0} · checkpoint will be checked', file));
-    this.output.appendLine(`External edit detected in ${file}.`);
+    this.updateStatus(t('Your edit in {0} is kept · Enter continues', file));
+    if (!known) {
+      this.output.appendLine(`Edit by the presenter in ${file}.`);
+      this.refreshPreview();
+    }
   }
 
   private async setContext(): Promise<void> {
@@ -527,7 +541,8 @@ export class Controller implements vscode.Disposable {
       active: this.active,
       running: !!session?.running,
       paused: !!session?.machine.paused,
-      checkpointLabel: this.checkpointLabel(completed)
+      checkpointLabel: this.checkpointLabel(completed),
+      improvised: this.active ? (session?.improvised ?? []) : []
     };
     this.preview.update(state);
   }
@@ -603,6 +618,13 @@ export class Controller implements vscode.Disposable {
     this.output.appendLine(`${title}:`);
     for (const item of diagnostics) this.output.appendLine(`  ${formatDiagnostic(item as never)}`);
   }
+}
+
+/** The first lines of a text, for a dialog. */
+function excerpt(text: string | null): string {
+  if (text === null) return t('(no file)');
+  const lines = text.split('\n');
+  return lines.length > 6 ? [...lines.slice(0, 6), '…'].join('\n') : text.trim() === '' ? t('(empty)') : text;
 }
 
 async function writeIfMissing(file: string, content: string): Promise<void> {

@@ -25,15 +25,17 @@
    `betterLiveCoding.nextStep`.
 2. `PresentationSession.next()` calls `StepStateMachine.beginNext()` **synchronously**; a second Enter returns
    `ignored` before any `await`.
-3. The declared files are read and compared with the step's start checkpoint. Any difference stops the step and is
-   reported (`unexpected-changes`).
+3. The declared files are read and compared with the step's start checkpoint. If the presenter
+   improvised, `adaptStep` (`src/presentation/improvise.ts`) locates every operation in the scripted file, maps it to the
+   presenter's file and yields an adapted step with its own end state. Overlapping changes are reported (`conflict`)
+   before anything is written.
 4. `StepRunner` plans each operation on the *expected* file set with `planOperation` (the same function that builds
    checkpoints), verifies the real document equals the plan's `before` text, converts offsets to line/column and
    animates: switch file → reveal → select / place cursor → think → delete → type character by character → close
    widgets → save without formatting.
 5. Between every character the runner checks pause/skip/abort. Pause blocks without typing; skip/abort unwind.
-6. After the step, the files are compared with the end checkpoint. Skip writes the end checkpoint; abort writes the
-   start checkpoint. The state machine advances only when the end checkpoint is verified.
+6. After the step, the files are compared with the end checkpoint. Skip writes the end state; abort writes the files
+   as they were before the step. The state machine advances only when the end checkpoint is verified.
 
 ## Why the engine never touches offsets in CRLF documents
 

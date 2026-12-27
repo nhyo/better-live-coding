@@ -68,6 +68,10 @@ export class VscodeHost implements EditorHost {
       if (existing === undefined) await this.suppressor.run(file, () => fs.writeFile(uri.fsPath, '', 'utf8'));
     }
     const editor = await this.editorFor(file);
+    if (options?.create && editor.document.getText() !== '' && !editor.document.isDirty) {
+      // VS Code can still hold the text of a file with this name that was deleted a moment ago.
+      await this.suppressor.run(file, () => Promise.resolve(vscode.commands.executeCommand('workbench.action.files.revert')), () => editor.document.version);
+    }
     if (options?.create && options.eol) {
       const wanted = options.eol === 'crlf' ? vscode.EndOfLine.CRLF : vscode.EndOfLine.LF;
       if (editor.document.eol !== wanted) {
@@ -198,7 +202,8 @@ export class VscodeHost implements EditorHost {
       }
       if (document.isDirty) {
         this.output.appendLine(`Falling back to a regular save for ${file}; format-on-save may apply.`);
-        await document.save();
+        // VS Code refuses to overwrite a file that another program changed in the meantime.
+        if (!(await document.save())) throw new Error(t('Could not write {0}.', file));
       }
     });
   }
