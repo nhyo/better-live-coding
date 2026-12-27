@@ -5,6 +5,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- *Split the step* also divides new files and large pieces of code, block by block: functions, the methods of a class and other
+  sections between blank lines.
+
 ## [1.10.0] - 2026-12-27
 
 ### Added
