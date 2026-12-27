@@ -3,7 +3,7 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.0.1] - 2026-12-26
 
 ### Fixed
 
@@ -38,4 +38,5 @@ All notable changes to this project are documented here. The format follows
 - Example: Basic TypeScript.
 - Unit, headless replay and VS Code integration tests; CI on Windows and Linux; tag-based VSIX releases.
 
+[1.0.1]: https://github.com/nhyo/better-live-coding/releases/tag/v1.0.1
 [1.0.0]: https://github.com/nhyo/better-live-coding/releases/tag/v1.0.0
