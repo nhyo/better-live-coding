@@ -554,13 +554,15 @@ export class Controller implements vscode.Disposable {
       const shown = JSON.stringify(this.practice);
       if (restart) this.practice = { hint: 0, files: [] };
       let last: string | undefined;
+      const saving: Promise<void>[] = [];
       const actual = await session.readActual();
       if (session.running || this.session !== session) return;
       for (;;) {
         const step = session.nextStep;
         this.practice.files = step ? checkFiles(session.checkpoints.files, actual, session.checkpoints.states[step.index + 1]) : [];
         if (!step || this.practice.files.length > 0) break;
-        await session.advance();
+        // Not awaited here: the step, its files and its hints must change together, however slow the storage is.
+        saving.push(session.advance());
         this.practice.hint = 0;
         last = step.step.title;
         this.output.appendLine(`Practice step "${step.step.id}" done.`);
@@ -568,6 +570,7 @@ export class Controller implements vscode.Disposable {
       this.updateStatus();
       // Rendering resets the scroll position, so only when something is different.
       if (restart || last !== undefined || JSON.stringify(this.practice) !== shown) this.refreshPreview();
+      await Promise.all(saving);
       if (last === undefined) return;
       const next = session.nextStep;
       if (next) vscode.window.setStatusBarMessage(t('✓ {0} · Next: {1}', last, next.step.title), 5000);
