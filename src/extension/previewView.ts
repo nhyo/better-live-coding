@@ -5,7 +5,7 @@
 
 import * as vscode from 'vscode';
 import { randomBytes } from 'node:crypto';
-import { PreviewState, renderPreviewHtml } from '../presentation/preview';
+import { PRACTICE_COMMANDS, PreviewState, renderPreviewHtml } from '../presentation/preview';
 
 export class PreviewViewProvider implements vscode.WebviewViewProvider {
   static readonly viewId = 'betterLiveCoding.preview';
@@ -14,7 +14,7 @@ export class PreviewViewProvider implements vscode.WebviewViewProvider {
 
   resolveWebviewView(view: vscode.WebviewView): void {
     this.view = view;
-    view.webview.options = { enableScripts: false, enableCommandUris: false, localResourceRoots: [] };
+    view.webview.options = { enableScripts: false, enableCommandUris: PRACTICE_COMMANDS, localResourceRoots: [] };
     this.render();
   }
 

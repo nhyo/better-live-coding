@@ -19,6 +19,7 @@
 Before any restore, the list of files that will be rewritten is shown. Files that are not declared are never modified.
 
 The preview panel is a static webview: scripts are disabled and a strict Content-Security-Policy is applied.
+In practice mode its links can run four commands of this extension and nothing else.
 
 ## Your responsibility
 

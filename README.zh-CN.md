@@ -24,6 +24,7 @@ Checkpoint 让你随时跳过、重来和恢复。
 - **VS Code 原生效果**：输入 `request.` 后显示 IntelliSense、输入 `handleUpload(` 后显示参数提示、替换前先显示选区、自动滚动、光标定位；提示框在继续输入前自动收起。
 - **非线性顺序**：先写按钮再写处理函数，切到后端再回到前端。
 - **即兴修改**：在两步之间随意改代码，后面的步骤会接着你的修改继续播放。
+- **练习模式**：学员自己写每一步，插件逐步检查，需要时给提示或答案。
 - **Checkpoint**：初始状态加每个步骤一个 checkpoint，崩溃或重载后可识别；Skip、Restart、Restore 只写入声明过的文件。
 - **配置验证**：Schema 规则、ID 唯一、路径安全、锚点存在且唯一、所有步骤完整试运行，并与预期最终目录比对。
 - **候选差异生成**：比较两个目录，生成带锚点的候选操作*草稿*，由你自行组织为语义步骤。
@@ -212,6 +213,10 @@ Human Mode 默认开启，且完全确定（基于 seed、步骤、操作和字�
 | Better Live Coding: Preview Steps | 预览步骤 | |
 | Better Live Coding: Generate Checkpoints | 生成检查点 | |
 | Better Live Coding: Generate Candidate Operations from Two Directories | 对比两个目录并生成候选操作 | |
+| Better Live Coding: Start Practice Mode | 开始练习 | |
+| Better Live Coding: Practice: Show a Hint | 练习：给我提示 | `Ctrl+Alt+H` / `Cmd+Alt+H`（练习中） |
+| Better Live Coding: Practice: Compare with the Solution | 练习：对比答案 | |
+| Better Live Coding: Practice: Write This Step for Me | 练习：帮我写这一步 | |
 | Better Live Coding: Exit Presentation Mode | 退出演示 | `Ctrl+Alt+Q` / `Cmd+Alt+Q` |
 
 **Enter** 只在演示模式开启*且*文本编辑器获得焦点时生效；在集成终端、补全框、重命名框和查找框中不会触发。步骤执行期间的 Enter
@@ -228,6 +233,19 @@ Human Mode 默认开启，且完全确定（基于 seed、步骤、操作和字�
 
 合并只看文本，不检查结果能否编译，例如你改了后续步骤会用到的变量名。请在两步之间修改，不要在输入过程中或暂停时修改，否则这一步会停止。
 想放弃自己的修改，请用 *Restore Checkpoint*（恢复检查点）。只有演示声明过的文件参与合并，其他文件不会被改动。
+
+## 练习模式
+
+演示之后，可以让观众自己把同样的代码写一遍。把项目文件夹连同 `.better-live-coding` 目录一起发给他们，运行
+**Better Live Coding: Start Practice Mode**（开始练习），或点击 Recording 面板里的*开始练习*。练习时 Enter 就是普通的换行。
+
+- **步骤**面板显示这一步要写什么、哪些文件还不对。代码写对了就算完成，不需要保存，随后自动显示下一步。
+- **提示**（`Ctrl+Alt+H` / `Cmd+Alt+H`）：第一次告诉你改哪里，第二次显示代码。
+- **对比答案**打开差异对比；**帮我写这一步**像演示那样把这一步打出来；**重新写这一步**回到这一步的起点。后两项在替换你写的代码之前会先询问。
+- 可以中途退出，下次接着练。如果文件里已经是写完的代码，会询问是否从头开始。
+
+代码需要与演示逐行一致，包括命名；写法不同但同样正确的答案无法识别。空行、行尾空格和缩进宽度不影响判断，
+很多语言还会忽略运算符两侧的空格和引号种类。Python、YAML 等语言会检查嵌套层级。
 
 ## Checkpoint 与恢复
 

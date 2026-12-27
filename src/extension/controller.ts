@@ -20,18 +20,33 @@ import { isInside } from '../utilities/paths';
 import { PreviewViewProvider } from './previewView';
 import { VscodeHost } from './vscodeHost';
 import { Resolution } from '../presentation/improvise';
+import { PracticeFile, checkFiles } from '../presentation/practice';
 import { t } from '../utilities/l10n';
 
 const CONTEXT_ACTIVE = 'betterLiveCoding.presentationMode';
+const CONTEXT_PRACTICE = 'betterLiveCoding.practiceMode';
 const CONTEXT_RUNNING = 'betterLiveCoding.running';
 /** Shows the play buttons of the recording panel. */
 const CONTEXT_AVAILABLE = 'betterLiveCoding.presentationAvailable';
+/** Read-only documents with the solution of the current practice step. */
+const SOLUTION_SCHEME = 'better-live-coding-solution';
+/** Pause in typing before a practice step is checked. */
+const PRACTICE_DELAY_MS = 300;
+/** 0 = which files, 1 = which lines, 2 = the code. */
+const MAX_HINT = 2;
 
 export class Controller implements vscode.Disposable {
   private session: PresentationSession | undefined;
   private host: VscodeHost | undefined;
   private project: Project | undefined;
   private active = false;
+  /** With `active`: the learner writes the steps and Enter keeps its normal meaning. */
+  private practicing = false;
+  private practice: { hint: number; files: PracticeFile[] } = { hint: 0, files: [] };
+  private practiceTimer: NodeJS.Timeout | undefined;
+  private practiceWatcher: vscode.Disposable | undefined;
+  private practiceCheck: Promise<void> = Promise.resolve();
+  private solutionRevision = 0;
   presentationAvailable = false;
   /** Set on activation; a presentation must not rewrite files that are being recorded. */
   recorder: { readonly isRecording: boolean; resume(): Promise<void> } | undefined;
@@ -51,6 +66,7 @@ export class Controller implements vscode.Disposable {
       this.output,
       this.statusItem,
       vscode.workspace.onDidChangeTextDocument((event) => this.onDocumentChanged(event)),
+      vscode.workspace.registerTextDocumentContentProvider(SOLUTION_SCHEME, { provideTextDocumentContent: (uri) => this.solutionText(uri) }),
       vscode.workspace.onDidChangeWorkspaceFolders(() => this.watchPresentation()),
       vscode.workspace.onDidChangeConfiguration((event) => {
         if (event.affectsConfiguration('betterLiveCoding.presentationFile')) this.watchPresentation();
@@ -78,6 +94,7 @@ export class Controller implements vscode.Disposable {
   }
 
   dispose(): void {
+    this.stopWatchingPractice();
     for (const item of [...this.disposables, ...this.presentationWatchers]) item.dispose();
   }
 
@@ -120,7 +137,15 @@ export class Controller implements vscode.Disposable {
     );
   }
 
-  async start(): Promise<boolean> {
+  startPractice(): Promise<boolean> {
+    return this.start(true);
+  }
+
+  async start(practice = false): Promise<boolean> {
+    if (this.active && this.practicing !== practice) {
+      vscode.window.showWarningMessage(practice ? t('Exit presentation mode before practicing.') : t('Exit practice mode before presenting.'));
+      return false;
+    }
     if (this.active) {
       vscode.window.showInformationMessage(t('Better Live Coding presentation mode is already active.'));
       return true;
@@ -161,7 +186,7 @@ export class Controller implements vscode.Disposable {
     }
     this.project = project;
     this.host = new VscodeHost(project.workingDirectory, (text) => this.updateStatus(text), this.output);
-    const store = this.sessionStore(root);
+    const store = this.sessionStore(root, practice);
     this.session = new PresentationSession({
       presentation: project.presentation,
       checkpoints: project.checkpoints,
@@ -172,7 +197,11 @@ export class Controller implements vscode.Disposable {
     });
 
     let { index, saved } = await this.session.detectCheckpoint();
-    if (index === -1) {
+    if (index === -1 && practice && saved && !saved.running) {
+      // The learner was in the middle of a step, or formats the code differently.
+      index = saved.completedSteps;
+      this.session.machine.restore(index);
+    } else if (index === -1) {
       const manifestIndex = await this.manifestCheckpoint(root);
       const fallback = manifestIndex >= 0 ? manifestIndex : saved ? Math.min(saved.completedSteps, project.checkpoints.steps.length) : 0;
       const files = await this.session.filesChangedBy(fallback);
@@ -200,12 +229,36 @@ export class Controller implements vscode.Disposable {
       this.session.machine.restore(index);
     }
 
+    if (practice && !this.session.nextStep) {
+      const files = await this.session.filesChangedBy(0);
+      const choice = await vscode.window.showInformationMessage(
+        t('The files already contain the finished code. Practice from the beginning?'),
+        { modal: true, detail: t('Files that will be rewritten:\n{0}', files.map((file) => `• ${file}`).join('\n')) },
+        t('Practice from the Beginning')
+      );
+      if (choice !== t('Practice from the Beginning')) {
+        this.session = undefined;
+        return false;
+      }
+      await this.session.restore(0);
+      index = 0;
+    }
+
     this.active = true;
+    this.practicing = practice;
     await this.setContext();
     if (!vscode.window.activeTextEditor) {
       // Give Enter a focused editor to work with; later file switches happen only on Enter.
       const first = this.session.nextStep?.step.operations.find((operation) => operation.type !== 'createFile')?.file;
       if (first && (await this.host.readFile(first)) !== undefined) await this.host.openFile(first);
+    }
+    if (practice) {
+      this.watchPractice(project.workingDirectory);
+      await this.updatePractice(true);
+      this.output.appendLine(`Practice of "${project.presentation.title}" started at ${this.checkpointLabel(index)}.`);
+      await vscode.commands.executeCommand('betterLiveCoding.preview.focus');
+      await vscode.commands.executeCommand('workbench.action.focusActiveEditorGroup');
+      return true;
     }
     this.updateStatus();
     this.refreshPreview();
@@ -230,6 +283,10 @@ export class Controller implements vscode.Disposable {
     // Reject a second Enter synchronously while a step runs.
     if (this.session.running) {
       vscode.window.setStatusBarMessage(t('Better Live Coding: a step is already running.'), 1500);
+      return;
+    }
+    if (this.practicing) {
+      vscode.window.setStatusBarMessage(t('Practice mode: write the step yourself, or let the extension show it.'), 4000);
       return;
     }
     if (!this.session.nextStep) {
@@ -283,6 +340,7 @@ export class Controller implements vscode.Disposable {
       case 'completed': {
         this.output.appendLine(`Step "${result.step.step.id}" ${result.status} · now at ${this.checkpointLabel(result.checkpoint)}.`);
         if (session.improvised.length > 0) this.output.appendLine(`Kept your edits in ${session.improvised.join(', ')}.`);
+        if (this.practicing) break;
         const next = session.nextStep;
         if (next) vscode.window.setStatusBarMessage(t('✓ {0} · Enter for "{1}"', result.step.step.title, next.step.title), 5000);
         else if (session.improvised.length > 0) vscode.window.showInformationMessage(t('All live-coding steps are complete. Your own edits were kept.'));
@@ -290,6 +348,7 @@ export class Controller implements vscode.Disposable {
         break;
       }
     }
+    if (this.practicing) await this.updatePractice(true);
     this.updateStatus();
     this.refreshPreview();
   }
@@ -319,6 +378,7 @@ export class Controller implements vscode.Disposable {
 
   async restartStep(): Promise<void> {
     if (!this.active || !this.session) return;
+    if (this.practicing) return this.resetPracticeStep();
     const files = await this.session.unexpectedFiles();
     if (files.length > 0) {
       const choice = await vscode.window.showWarningMessage(
@@ -352,6 +412,7 @@ export class Controller implements vscode.Disposable {
     if (choice !== t('Restart')) return;
     await session.restore(0);
     await this.setContext();
+    if (this.practicing) await this.updatePractice(true);
     this.updateStatus();
     this.refreshPreview();
   }
@@ -380,6 +441,7 @@ export class Controller implements vscode.Disposable {
     }
     await session.restore(picked.index);
     await this.setContext();
+    if (this.practicing) await this.updatePractice(true);
     this.updateStatus();
     this.refreshPreview();
   }
@@ -388,10 +450,137 @@ export class Controller implements vscode.Disposable {
     if (!this.active) return;
     await this.session?.exit();
     this.active = false;
+    this.practicing = false;
+    this.stopWatchingPractice();
     await this.setContext();
     this.statusItem.hide();
     this.refreshPreview();
-    this.output.appendLine('Presentation mode stopped. Normal Enter behavior restored.');
+    this.output.appendLine('Presentation or practice mode stopped. Enter behaves normally.');
+  }
+
+  // ---------------------------------------------------------------- practice
+
+  /** Each call gives a stronger hint for the current step. */
+  async practiceHint(): Promise<void> {
+    if (!this.practicing || !this.session?.nextStep || this.session.running) return;
+    await this.updatePractice();
+    this.practice.hint = Math.min(this.practice.hint + 1, MAX_HINT);
+    this.refreshPreview();
+    await vscode.commands.executeCommand('betterLiveCoding.preview.focus');
+    await vscode.commands.executeCommand('workbench.action.focusActiveEditorGroup');
+  }
+
+  /** Compares the learner's file with the solution of the current step. */
+  async practiceCompare(): Promise<void> {
+    if (!this.practicing || !this.session?.nextStep || !this.project) return;
+    await this.updatePractice();
+    const [first] = this.practice.files;
+    const next = this.session.nextStep;
+    if (!first || !next) return;
+    this.solutionRevision += 1;
+    const solution = vscode.Uri.from({ scheme: SOLUTION_SCHEME, path: `/${first.file}`, query: `${next.index + 1}&${this.solutionRevision}` });
+    const mine = first.kind === 'create' ? solution.with({ query: `-1&${this.solutionRevision}` }) : vscode.Uri.file(path.resolve(this.project.workingDirectory, first.file));
+    await vscode.commands.executeCommand('vscode.diff', mine, solution, t('{0} (yours ↔ solution)', path.posix.basename(first.file)), { preview: true });
+  }
+
+  private solutionText(uri: vscode.Uri): string {
+    return this.session?.checkpoints.states[Number(uri.query.split('&')[0])]?.[uri.path.slice(1)] ?? '';
+  }
+
+  /** Types the current step for the learner, starting from its scripted beginning. */
+  async practiceSolution(): Promise<void> {
+    const session = this.session;
+    if (!this.practicing || !session?.nextStep || session.running) return;
+    const index = session.machine.completedSteps;
+    if (!(await this.confirmPracticeReset(t('Let the extension write the step "{0}"?', session.nextStep.step.title), t('Write This Step')))) return;
+    if (!this.practicing || session.machine.completedSteps !== index || session.running) return;
+    await session.restore(index);
+    const pending = session.next();
+    await this.setContext();
+    this.updateStatus();
+    this.refreshPreview();
+    const result = await pending;
+    await this.setContext();
+    await this.handleResult(result);
+  }
+
+  private async resetPracticeStep(): Promise<void> {
+    const session = this.session!;
+    await session.interrupt('reset practice step');
+    const index = session.machine.completedSteps;
+    if (!(await this.confirmPracticeReset(t('Start this step again?'), t('Start Again')))) return;
+    if (!this.practicing || session.machine.completedSteps !== index) return;
+    await session.restore(index);
+    await this.updatePractice(true);
+  }
+
+  private async confirmPracticeReset(question: string, action: string): Promise<boolean> {
+    const files = await this.session!.filesChangedBy(this.session!.machine.completedSteps);
+    if (files.length === 0) return true;
+    const detail = t('Your code in these files is replaced by the script up to this step:\n{0}', files.map((file) => `• ${file}`).join('\n'));
+    return (await vscode.window.showWarningMessage(question, { modal: true, detail }, action)) === action;
+  }
+
+  private watchPractice(workingDirectory: string): void {
+    this.stopWatchingPractice();
+    // Editors report typing; the watcher adds files that are created, deleted or renamed.
+    const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(workingDirectory), '**/*'));
+    const changed = (uri: vscode.Uri) => {
+      const file = this.host?.relative(uri);
+      if (file && this.session?.checkpoints.files.includes(file)) this.schedulePracticeCheck();
+    };
+    this.practiceWatcher = vscode.Disposable.from(watcher, watcher.onDidCreate(changed), watcher.onDidChange(changed), watcher.onDidDelete(changed));
+  }
+
+  private stopWatchingPractice(): void {
+    clearTimeout(this.practiceTimer);
+    this.practiceWatcher?.dispose();
+    this.practiceWatcher = undefined;
+  }
+
+  private schedulePracticeCheck(): void {
+    clearTimeout(this.practiceTimer);
+    this.practiceTimer = setTimeout(() => {
+      this.updatePractice().catch((error) => this.output.appendLine(`Practice check failed: ${(error as Error).message}`));
+    }, PRACTICE_DELAY_MS);
+  }
+
+  /** Checks the current step and moves on for as long as steps are done. `restart` forgets the hints. */
+  private updatePractice(restart = false): Promise<void> {
+    // One check at a time: two at once could both count the same step.
+    this.practiceCheck = this.practiceCheck.catch(() => undefined).then(async () => {
+      const session = this.session;
+      if (!this.practicing || !session || session.running) return;
+      const shown = JSON.stringify(this.practice);
+      if (restart) this.practice = { hint: 0, files: [] };
+      let last: string | undefined;
+      const actual = await session.readActual();
+      if (session.running || this.session !== session) return;
+      for (;;) {
+        const step = session.nextStep;
+        this.practice.files = step ? checkFiles(session.checkpoints.files, actual, session.checkpoints.states[step.index + 1]) : [];
+        if (!step || this.practice.files.length > 0) break;
+        await session.advance();
+        this.practice.hint = 0;
+        last = step.step.title;
+        this.output.appendLine(`Practice step "${step.step.id}" done.`);
+      }
+      this.updateStatus();
+      // Rendering resets the scroll position, so only when something is different.
+      if (restart || last !== undefined || JSON.stringify(this.practice) !== shown) this.refreshPreview();
+      if (last === undefined) return;
+      const next = session.nextStep;
+      if (next) vscode.window.setStatusBarMessage(t('✓ {0} · Next: {1}', last, next.step.title), 5000);
+      else this.practiceComplete();
+    });
+    return this.practiceCheck;
+  }
+
+  private practiceComplete(): void {
+    void vscode.window.showInformationMessage(t('Well done! You have written every step.'), t('Practice Again'), t('Exit')).then(async (choice) => {
+      if (choice === t('Practice Again')) await vscode.commands.executeCommand('betterLiveCoding.restartAll');
+      if (choice === t('Exit')) await vscode.commands.executeCommand('betterLiveCoding.exit');
+    });
   }
 
   async validate(): Promise<void> {
@@ -497,6 +686,7 @@ export class Controller implements vscode.Disposable {
     const file = this.host.relative(event.document.uri);
     if (!file || !this.session.checkpoints.files.includes(file)) return;
     if (this.host.suppressor.isOwnChange(file, event.document.version)) return;
+    if (this.practicing) return this.schedulePracticeCheck();
     if (this.session.running) return; // The runner checks the document before it continues.
     const known = this.session.improvised.includes(file);
     this.session.noteExternalChange(file);
@@ -508,7 +698,8 @@ export class Controller implements vscode.Disposable {
   }
 
   private async setContext(): Promise<void> {
-    await vscode.commands.executeCommand('setContext', CONTEXT_ACTIVE, this.active);
+    await vscode.commands.executeCommand('setContext', CONTEXT_ACTIVE, this.active && !this.practicing);
+    await vscode.commands.executeCommand('setContext', CONTEXT_PRACTICE, this.active && this.practicing);
     await vscode.commands.executeCommand('setContext', CONTEXT_RUNNING, this.active && !!this.session?.running);
   }
 
@@ -517,10 +708,13 @@ export class Controller implements vscode.Disposable {
     const steps = this.session.steps;
     const position = statusText(steps, this.session.machine.completedSteps);
     if (detail) this.statusItem.text = t('$(record) {0} · {1}', position, detail);
+    else if (this.practicing) this.statusItem.text = this.session.nextStep ? t('$(mortar-board) Practice · {0}', position) : t('$(pass-filled) Practice · Complete');
     else if (!this.session.nextStep) this.statusItem.text = t('$(pass-filled) Live Coding · Complete');
     else this.statusItem.text = t('$(debug-step-over) {0} · Enter', position);
     const next = this.session.nextStep;
-    this.statusItem.tooltip = next
+    this.statusItem.command = this.practicing ? 'betterLiveCoding.practiceHint' : 'betterLiveCoding.nextStep';
+    if (this.practicing && next) this.statusItem.tooltip = t('Write: {0}\n{1}\nClick for a hint.', next.step.title, next.step.objective ?? '');
+    else this.statusItem.tooltip = next
       ? t('Next: {0} › {1}\n{2}\nEnter runs the next step while an editor is focused.', next.chapter.title, next.step.title, next.step.objective ?? '')
       : t('All steps complete.');
     this.statusItem.show();
@@ -542,7 +736,8 @@ export class Controller implements vscode.Disposable {
       running: !!session?.running,
       paused: !!session?.machine.paused,
       checkpointLabel: this.checkpointLabel(completed),
-      improvised: this.active ? (session?.improvised ?? []) : []
+      improvised: this.active ? (session?.improvised ?? []) : [],
+      practice: this.active && this.practicing ? this.practice : undefined
     };
     this.preview.update(state);
   }
@@ -592,8 +787,8 @@ export class Controller implements vscode.Disposable {
     return vscode.window.showWorkspaceFolderPick({ placeHolder: t('Choose the workspace folder of the presentation') });
   }
 
-  private sessionStore(root: string): SessionStore {
-    const key = `betterLiveCoding.session:${root}`;
+  private sessionStore(root: string, practice: boolean): SessionStore {
+    const key = `betterLiveCoding.${practice ? 'practice' : 'session'}:${root}`;
     return {
       load: async () => this.context.workspaceState.get<SavedSession>(key),
       save: async (session) => {

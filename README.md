@@ -29,6 +29,7 @@ It is technology-independent: no framework or file layout is built into the exte
   replacements, auto-scroll, cursor placement; widgets close before typing continues.
 - **Non-linear order** – write the button before its handler, jump to the backend and come back.
 - **Improvise** – change the code between two steps; the remaining steps continue on top of your edits.
+- **Practice mode** – learners write the steps themselves; each one is checked, with hints and the solution on request.
 - **Checkpoints** – initial state plus one checkpoint per step, recognised after a crash or reload; Skip, Restart and
   Restore write only declared files.
 - **Validation** – schema rules, unique ids, path safety, anchor existence and uniqueness, a full dry run of every step
@@ -244,6 +245,10 @@ Disable with `betterLiveCoding.editorEffects: false` or `"effects": { "auto": fa
 | Better Live Coding: Preview Steps | |
 | Better Live Coding: Generate Checkpoints | |
 | Better Live Coding: Generate Candidate Operations from Two Directories | |
+| Better Live Coding: Start Practice Mode | |
+| Better Live Coding: Practice: Show a Hint | `Ctrl+Alt+H` / `Cmd+Alt+H` (while practicing) |
+| Better Live Coding: Practice: Compare with the Solution | |
+| Better Live Coding: Practice: Write This Step for Me | |
 | Better Live Coding: Exit Presentation Mode | `Ctrl+Alt+Q` / `Cmd+Alt+Q` |
 
 **Enter** is bound only while presentation mode is on *and* a text editor has focus; it never fires in the terminal,
@@ -263,6 +268,23 @@ remaining steps are placed into your version of the files:
 The merge is textual: it does not check that the result still compiles, for example after you rename a variable that later
 steps use. Edit between steps, not while a step is typing or paused; that stops the step. To drop your edits, use *Restore
 Checkpoint*. Only files the presentation declares take part; other files are never touched.
+
+## Practice mode
+
+After the demo, let your audience write the same code themselves. Give them the folder with its `.better-live-coding`
+directory and run **Better Live Coding: Start Practice Mode**, or use *Practice* in the Recording panel. Enter types a normal
+new line here.
+
+- The **Steps** panel shows what to write and which files are not right yet. A step counts as soon as the code is right,
+  without saving, and the next one appears.
+- **Hint** (`Ctrl+Alt+H` / `Cmd+Alt+H`) first tells where something is missing, then shows the code.
+- **Compare with the solution** opens a comparison; **Write this step for me** types the step as in a presentation; **Start
+  this step again** resets it. The last two ask before they replace code you wrote.
+- You can leave and continue later. If the files already contain the finished code, practice offers to start over.
+
+The code has to match the presentation line by line, names included; a different but equally good solution is not recognized.
+Blank lines, trailing spaces and indentation width are ignored, and in many languages also spaces around operators and
+the kind of quotes. Nesting counts in languages such as Python and YAML.
 
 ## Checkpoints and recovery
 
@@ -338,7 +360,7 @@ escapes, missing and ambiguous anchors, every operation type, multi-operation tr
 state machine, double-Enter protection, pause/resume, skip, restart, checkpoint restore, unexpected-modification
 detection, LF/CRLF, save-without-formatting, own-edit suppression, deterministic Human Mode, both paces and their
 automatic classification, final-directory validation, untouched undeclared files and `.env.local` isolation. The
-integration suites drive the example, a recording and a Git import end-to-end in a real VS Code with aggressive save participants enabled. CI runs
+integration suites drive the example, a recording, a Git import and a practice session end-to-end in a real VS Code with aggressive save participants enabled. CI runs
 everything on Windows and Linux.
 
 ## Architecture

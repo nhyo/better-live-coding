@@ -186,6 +186,16 @@ export class PresentationSession {
     }
   }
 
+  /** Practice mode: the learner wrote the next step, so it counts as done. */
+  async advance(): Promise<void> {
+    if (this.machine.running || !this.nextStep) return;
+    this.machine.restore(this.machine.completedSteps + 1);
+    this.lastRun = undefined;
+    this.improvisedFiles = [];
+    this.externalChanges.clear();
+    await this.persist(false);
+  }
+
   togglePause(): boolean | undefined {
     if (!this.machine.running) return undefined;
     return this.machine.togglePause();

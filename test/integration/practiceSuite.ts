@@ -1,0 +1,76 @@
+/** A learner writes the steps of a presentation in a real VS Code extension host. */
+import * as assert from 'node:assert/strict';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import * as vscode from 'vscode';
+
+interface Api {
+  controller: {
+    presenting: boolean;
+    practice: { hint: number; files: { file: string; kind: string }[] };
+    session?: { running: boolean; machine: { completedSteps: number } };
+  };
+}
+
+export async function run(): Promise<void> {
+  const log = (message: string) => console.log(`  [practice] ${message}`);
+  const { controller } = (await vscode.extensions.getExtension('better-live-coding.better-live-coding')!.activate()) as Api;
+  const root = vscode.workspace.workspaceFolders![0].uri.fsPath;
+  const app = path.join(root, 'app.ts');
+  const command = (name: string) => vscode.commands.executeCommand(`betterLiveCoding.${name}`);
+  const done = () => controller.session!.machine.completedSteps;
+  const wait = async (condition: () => boolean, label: string) => {
+    for (let attempt = 0; attempt < 100 && !condition(); attempt += 1) await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.ok(condition(), label);
+  };
+
+  await command('startPractice');
+  assert.equal(done(), 0);
+  assert.deepEqual(controller.practice.files.map((item) => item.file), ['app.ts']);
+  const editor = await vscode.window.showTextDocument(vscode.Uri.file(app));
+  const type = (line: number, text: string) => editor.edit((builder) => builder.insert(new vscode.Position(line, 0), text));
+
+  await command('nextStep');
+  assert.equal(done(), 0, 'the play command does not write the step');
+  await type(1, 'const secnd = 2\n');
+  await new Promise((resolve) => setTimeout(resolve, 700));
+  assert.equal(done(), 0, 'a wrong line does not count');
+  await command('practiceHint');
+  assert.equal(controller.practice.hint, 1);
+  await editor.edit((builder) => builder.replace(editor.document.lineAt(1).range, 'const second=2;'));
+  await wait(() => done() === 1, 'the step counts without saving and with other spacing');
+  assert.equal(editor.document.isDirty, true);
+  assert.equal(controller.practice.hint, 0, 'hints start again with every step');
+  log('✓ a written step is recognized while typing');
+
+  assert.deepEqual(controller.practice.files.map((item) => [item.file, item.kind]), [['helper.ts', 'create']]);
+  await command('practiceCompare');
+  const tab = vscode.window.tabGroups.activeTabGroup.activeTab!;
+  assert.ok(tab.input instanceof vscode.TabInputTextDiff);
+  assert.equal((await vscode.workspace.openTextDocument(tab.input.modified)).getText(), 'export const help = () => 1;\n');
+  await vscode.window.tabGroups.close(tab);
+  log('✓ the solution can be compared');
+
+  // Leaving and coming back continues, although the spacing matches no checkpoint.
+  await editor.document.save();
+  await command('exit');
+  assert.equal(controller.presenting, false);
+  await command('startPractice');
+  assert.equal(done(), 1);
+  fs.writeFileSync(path.join(root, 'helper.ts'), "export const help = () => 1;\n");
+  await wait(() => done() === 2, 'a file created outside the editor counts');
+  log('✓ practice continues after leaving, and new files are noticed');
+
+  // The learner's spacing would need a confirmation; without it the last step can be shown.
+  const document = await vscode.workspace.openTextDocument(app);
+  const edit = new vscode.WorkspaceEdit();
+  edit.replace(document.uri, document.lineAt(1).range, 'const second = 2;');
+  await vscode.workspace.applyEdit(edit);
+  await document.save();
+  await command('practiceSolution');
+  assert.equal(done(), 3);
+  assert.equal(document.getText().replace(/\r\n/g, '\n'), 'const first = 1;\nconst second = 2;\n\nconsole.log(first, second);\n');
+  assert.equal(controller.session!.running, false);
+  await command('exit');
+  log('✓ the extension writes a step on request');
+}

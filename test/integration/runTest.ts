@@ -5,7 +5,7 @@
  *
  *   VSCODE_EXECUTABLE=/path/to/code node out/test/integration/runTest.js
  *
- * Pass `basic-typescript`, `recording` or `git-import` to run only one of the suites.
+ * Pass `basic-typescript`, `recording`, `git-import` or `practice` to run only one of the suites.
  * Without VSCODE_EXECUTABLE, @vscode/test-electron downloads a stable build.
  */
 import { execFileSync } from 'node:child_process';
@@ -55,6 +55,24 @@ function createRepository(root: string): string {
   return demo;
 }
 
+/** A small presentation at its initial state. */
+function createPractice(root: string): void {
+  const start = 'const first = 1;\n\nconsole.log(first);\n';
+  const steps = [
+    { id: 'value', title: 'Add a value', operations: [{ type: 'insertAfter', file: 'app.ts', anchor: { text: 'const first = 1;\n' }, text: 'const second = 2;\n' }] },
+    { id: 'helper', title: 'Create a helper', operations: [{ type: 'createFile', file: 'helper.ts', text: 'export const help = () => 1;\n' }] },
+    { id: 'print', title: 'Print both', operations: [{ type: 'replace', file: 'app.ts', anchor: { text: 'log(first)' }, text: 'log(first, second)' }] }
+  ];
+  const config = path.join(root, '.better-live-coding');
+  fs.mkdirSync(path.join(config, 'checkpoints'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'app.ts'), start);
+  fs.writeFileSync(
+    path.join(config, 'presentation.json'),
+    JSON.stringify({ version: 1, title: 'Practice', workspace: { workingDirectory: '.' }, chapters: [{ id: 'all', title: 'All', steps }] })
+  );
+  fs.writeFileSync(path.join(config, 'checkpoints', 'initial.json'), JSON.stringify({ version: 1, files: { 'app.ts': { eol: 'lf', text: start }, 'helper.ts': null } }));
+}
+
 async function main(): Promise<void> {
   const root = path.resolve(__dirname, '..', '..', '..');
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'blc-integration-'));
@@ -82,6 +100,7 @@ async function main(): Promise<void> {
   fs.mkdirSync(path.join(workspace, 'recording'), { recursive: true });
   fs.writeFileSync(path.join(workspace, 'recording', 'app.ts'), 'const first = 1;\n\nconsole.log(first);\n');
   const folders: Record<string, string> = { 'git-import': createRepository(path.join(workspace, 'git-import')) };
+  createPractice(path.join(workspace, 'practice'));
   const userData = path.join(temp, 'user-data');
   fs.mkdirSync(path.join(userData, 'User'), { recursive: true });
   // Aggressive save participants: they must NOT change checkpointed files.
@@ -108,7 +127,7 @@ async function main(): Promise<void> {
     )
   );
   let exitCode = 0;
-  const suites: Record<string, string> = { 'basic-typescript': 'suite.js', recording: 'recordingSuite.js', 'git-import': 'gitSuite.js' };
+  const suites: Record<string, string> = { 'basic-typescript': 'suite.js', recording: 'recordingSuite.js', 'git-import': 'gitSuite.js', practice: 'practiceSuite.js' };
   const selected = process.argv.slice(2);
   for (const [name, suite] of Object.entries(suites)) {
     if (selected.length > 0 && !selected.includes(name)) continue;
