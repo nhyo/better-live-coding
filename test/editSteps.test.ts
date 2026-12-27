@@ -4,7 +4,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { copyTree } from '../src/checkpoints/fileStore';
 import { Presentation } from '../src/config/types';
-import { StepEdit, availableEdits, editPresentation, editPresentationFile, locateStep } from '../src/presentation/editSteps';
+import { StepEdit, availableEdits, editPresentation, editPresentationFile, locateStep, undoPresentationEdit } from '../src/presentation/editSteps';
 import { loadProject, validateProject } from '../src/presentation/project';
 import { ROOT, nonLinearPresentation, tempDir } from './helpers';
 
@@ -79,4 +79,18 @@ test('the file keeps its indentation and line endings, and a rejected edit write
   const first = nonLinearPresentation().chapters[0].steps[0].title;
   assert.equal(fs.readFileSync(file, 'utf8'), source.replace(JSON.stringify(first), '"First"'));
   assert.deepEqual(fs.readdirSync(path.dirname(file)), ['presentation.json']);
+});
+
+test('an edit is undone byte for byte, but never over a later change', async () => {
+  const root = tempDir();
+  await copyTree(path.join(ROOT, 'examples', 'basic-typescript'), root);
+  const file = path.join(root, '.better-live-coding', 'presentation.json');
+  const source = fs.readFileSync(file, 'utf8');
+  const change = await editPresentationFile(root, { kind: 'merge', step: 0 });
+  assert.notEqual(fs.readFileSync(file, 'utf8'), source);
+  await undoPresentationEdit(root, change);
+  assert.equal(fs.readFileSync(file, 'utf8'), source);
+  assert.ok(!(await validateProject(root)).diagnostics.some((item) => /manifest/.test(item.message)), 'the manifest was refreshed');
+  await assert.rejects(undoPresentationEdit(root, change), /in the meantime/);
+  assert.equal(fs.readFileSync(file, 'utf8'), source);
 });

@@ -401,5 +401,15 @@
   "What do you want to change?": "要修改什么？",
   "What should be written in this step? Name the variables and functions to use. Leave empty to remove it.": "这一步要写什么？请写明要用的变量名和函数名。留空则删除说明。",
   "Title of the step": "步骤标题",
-  "Title of the chapter": "章节标题"
+  "Title of the chapter": "章节标题",
+  "$(discard) Undo the last edit": "$(discard) 撤销上一次修改",
+  "{0} was changed in the meantime, so the last edit cannot be undone.": "{0} 之后又被改动过，无法撤销上一次修改。",
+  "Export Handout": "导出讲义",
+  "Starting files": "起始文件",
+  "Finished files": "完成后的文件",
+  "This step does not change any code.": "这一步不改动代码。",
+  "Delete {0}.": "删除 {0}。",
+  "Create {0}:": "新建 {0}：",
+  "Change {0}:": "修改 {0}：",
+  "line {0}": "第 {0} 行"
 }

@@ -4,11 +4,14 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { parsePresentation } from '../config/load';
 import { Presentation } from '../config/types';
-import { StepEdit, availableEdits, editPresentationFile, locateStep } from '../presentation/editSteps';
+import { FileChange, StepEdit, availableEdits, editPresentationFile, locateStep, undoPresentationEdit } from '../presentation/editSteps';
 import { t } from '../utilities/l10n';
 import type { Controller } from './controller';
 
 export class StepEditor {
+  /** Edits of this window that can be undone, per folder. */
+  private readonly changes = new Map<string, FileChange[]>();
+
   constructor(private readonly controller: Controller) {}
 
   async run(): Promise<void> {
@@ -25,8 +28,12 @@ export class StepEditor {
     let current = 0;
     for (;;) {
       const presentation = await this.read(root);
-      const step = await pickStep(presentation, current);
+      const step = await pickStep(presentation, current, this.changes.get(root)?.length ?? 0);
       if (step === undefined) return;
+      if (step === 'undo') {
+        await this.undo(root);
+        continue;
+      }
       current = step;
       const edit = await promptEdit(presentation, step);
       if (edit) await this.apply(root, edit);
@@ -35,12 +42,31 @@ export class StepEditor {
 
   /** Also used by tests and other extensions. */
   async apply(root: string, edit: StepEdit): Promise<void> {
+    this.requireEditable(root);
+    const change = await editPresentationFile(root, edit, this.controller.configFile());
+    this.changes.set(root, [...(this.changes.get(root) ?? []), change]);
+    await this.controller.reloadPreview(root);
+  }
+
+  async undo(root: string): Promise<void> {
+    this.requireEditable(root);
+    const change = this.changes.get(root)?.pop();
+    if (!change) return;
+    try {
+      await undoPresentationEdit(root, change, this.controller.configFile());
+    } catch (error) {
+      // Earlier edits build on this one.
+      this.changes.delete(root);
+      throw error;
+    }
+    await this.controller.reloadPreview(root);
+  }
+
+  private requireEditable(root: string): void {
     if (this.controller.presenting) throw new Error(t('Exit presentation or practice mode before editing the steps.'));
     const file = path.resolve(root, this.controller.configFile());
     const open = vscode.workspace.textDocuments.find((document) => document.uri.toString() === vscode.Uri.file(file).toString());
     if (open?.isDirty) throw new Error(t('Save {0} first; it has unsaved changes.', this.controller.configFile()));
-    await editPresentationFile(root, edit, this.controller.configFile());
-    await this.controller.reloadPreview(root);
   }
 
   private async read(root: string): Promise<Presentation> {
@@ -51,10 +77,10 @@ export class StepEditor {
   }
 }
 
-type StepItem = vscode.QuickPickItem & { step?: number };
+type StepItem = vscode.QuickPickItem & { step?: number | 'undo' };
 
-function pickStep(presentation: Presentation, active: number): Promise<number | undefined> {
-  const items: StepItem[] = [];
+function pickStep(presentation: Presentation, active: number, undoable: number): Promise<number | 'undo' | undefined> {
+  const items: StepItem[] = undoable > 0 ? [{ label: t('$(discard) Undo the last edit'), step: 'undo' }] : [];
   let index = 0;
   for (const chapter of presentation.chapters) {
     items.push({ label: chapter.title, kind: vscode.QuickPickItemKind.Separator });

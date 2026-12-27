@@ -94,6 +94,12 @@ code --install-extension better-live-coding-1.6.0.vsix
 - 从某一步开始新章节，重命名章节，或并入上一章。
 
 这些修改不会改变演示的代码，但会被视为演示的新版本：演示或练习到一半时保存的进度会重新开始。
+列表里的“撤销上一次修改”可以撤销打开窗口以来的修改。
+
+## 导出讲义
+
+运行 **Better Live Coding: Export Handout**（导出讲义，也可以从 Recording 面板打开），把演示保存成学员可以带走的 Markdown 文件，
+包含起始文件、每一步的说明和代码改动，以及完成后的文件。不会上传任何内容。演示修改后讲义不会自动更新，需要重新导出。
 
 ## 手动编写：3 分钟快速开始
 
@@ -224,6 +230,7 @@ Human Mode 默认开启，且完全确定（基于 seed、步骤、操作和字�
 | Better Live Coding: Generate Checkpoints | 生成检查点 | |
 | Better Live Coding: Generate Candidate Operations from Two Directories | 对比两个目录并生成候选操作 | |
 | Better Live Coding: Edit Steps | 编辑步骤 | |
+| Better Live Coding: Export Handout | 导出讲义 | |
 | Better Live Coding: Start Practice Mode | 开始练习 | |
 | Better Live Coding: Practice: Show a Hint | 练习：给我提示 | `Ctrl+Alt+H` / `Cmd+Alt+H`（练习中） |
 | Better Live Coding: Practice: Compare with the Solution | 练习：对比答案 | |
