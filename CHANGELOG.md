@@ -3,6 +3,17 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- Files with a UTF-8 byte order mark can be presented; the mark is preserved.
+- A read or storage failure before a step starts no longer leaves the session stuck in the running state.
+- *Restart Current Step* replays the step that was just played instead of running the next one, and asks before
+  discarding manual edits.
+- Different spellings of one path (`./src/a.ts`, `src\a.ts`) refer to the same file.
+- *Generate Candidate Operations* rejects directories on another Windows drive and skips binary and non-UTF-8 files.
+
 ## [1.0.0] - 2026-11-17
 
 ### Added

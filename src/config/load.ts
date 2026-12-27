@@ -173,7 +173,19 @@ export function validatePresentationObject(data: unknown): LoadResult {
   });
 
   if (diagnostics.some((item) => item.severity === 'error')) return { diagnostics };
-  return { presentation: data as unknown as Presentation, diagnostics };
+  return { presentation: normalizePaths(data as unknown as Presentation), diagnostics };
+}
+
+/** Gives every declared file one canonical spelling, so `./src/a.ts` and `src\\a.ts` share one state. */
+function normalizePaths(source: Presentation): Presentation {
+  const presentation = structuredClone(source);
+  if (presentation.workspace?.files) presentation.workspace.files = presentation.workspace.files.map((file) => normalizeRelativePath(file));
+  for (const chapter of presentation.chapters) {
+    for (const step of chapter.steps) {
+      for (const operation of step.operations) operation.file = normalizeRelativePath(operation.file);
+    }
+  }
+  return presentation;
 }
 
 function validateOperation(

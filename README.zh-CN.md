@@ -172,7 +172,8 @@ Human Mode 默认开启，且完全确定（基于 seed、步骤、操作和字�
 - 启动时会把当前文件与所有 checkpoint 比对。步骤执行中崩溃或 *Reload Window* 后，没有 checkpoint 能匹配，扩展会建议恢复最后保存的
   checkpoint，并列出将被改写的全部文件。
 - 每个步骤开始前都会比对预期起点；检测到意外修改时会提示，由你决定是否恢复。
-- **Skip** 写入正在运行步骤的完整终点 checkpoint；**Restart Current Step** 回滚到步骤起点并重新执行；**Restore Checkpoint** /
+- **Skip** 写入正在运行步骤的完整终点 checkpoint；**Restart Current Step** 回滚到正在运行的步骤（空闲时为刚播完的步骤）
+  的起点并重新执行，若期间手动改过声明的文件会先询问；**Restore Checkpoint** /
   **Restart from Initial Checkpoint** 会先显示将被修改的文件。
 - 只会写入声明过的文件（操作目标和 `workspace.files`）。`.env*`、凭据、依赖目录和任何未声明文件都不会被读取或修改。
 - 保存使用 *Save without Formatting*，format-on-save、去除行尾空格、末尾换行等保存参与者都不会改写 checkpoint。支持 LF 与 CRLF；
@@ -187,7 +188,7 @@ Human Mode 默认开启，且完全确定（基于 seed、步骤、操作和字�
 
 **Generate Candidate Operations from Two Directories** 比较起点和终点目录，生成 `.better-live-coding/candidates.json`：新增/删除文件，
 以及带锚点的插入/替换/删除操作，按启发式类别（状态/标记/样式、函数、import、endpoint、删除）和文件分组。结果明确是**草稿**：
-不会把每一行差异变成一个步骤，也不会决定教学顺序；请自行合并为语义步骤并安排顺序。
+不会把每一行差异变成一个步骤，也不会决定教学顺序；请自行合并为语义步骤并安排顺序。二进制和非 UTF-8 文件会被跳过，并列在 `skipped` 中。
 
 ## 示例
 

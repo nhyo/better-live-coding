@@ -8,7 +8,7 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 
 const sleep = (milliseconds: number) => new Promise((resolve) => setTimeout(resolve, milliseconds));
-const normalize = (text: string) => text.replace(/\r\n/g, '\n');
+const normalize = (text: string) => text.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
 
 interface SessionLike {
   steps: { step: { id: string } }[];
@@ -113,11 +113,14 @@ export async function run(): Promise<void> {
     if (session.checkpoints.eol[file] === 'crlf') assert.ok(!/[^\r]\n/.test(raw), `${file} kept CRLF`);
     else assert.ok(!raw.includes('\r'), `${file} kept LF`);
   }
+  const hasBom = (file: string) => fs.readFileSync(path.join(practice, file), 'utf8').startsWith('\uFEFF');
+  assert.ok(hasBom('src/main.ts'), 'edited file kept its BOM');
   log(`✓ all ${total} steps complete; ${session.checkpoints.files.length} files equal final/ despite formatOnSave/trimTrailingWhitespace`);
 
   // 7. Restore the initial checkpoint: only declared files change.
   await session.restore(0);
   expectState(0, 'restore');
+  assert.ok(hasBom('src/main.ts') && hasBom('src/scratch.ts'), 'restored files kept their BOM');
   assert.equal(fs.readFileSync(path.join(practice, '.env.local'), 'utf8'), env, '.env.local untouched');
   log('✓ restore checkpoint 0 rewrote only declared files; .env.local untouched');
 

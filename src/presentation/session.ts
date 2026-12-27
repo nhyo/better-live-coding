@@ -51,6 +51,8 @@ export class PresentationSession {
   readonly machine: StepStateMachine;
   readonly presentationHash: string;
   private currentRun: Promise<NextResult> | undefined;
+  /** Index of the step played last; undefined after a restore, when the upcoming step is the current one. */
+  private lastStep: number | undefined;
   private readonly externalChanges = new Set<string>();
 
   constructor(private readonly options: SessionOptions) {
@@ -117,20 +119,22 @@ export class PresentationSession {
     const start = this.checkpoints.states[index];
     const expectedEnd = this.checkpoints.states[index + 1];
 
-    const actual = await this.readActual();
-    if (!sameState(actual, start, this.checkpoints.files)) {
-      this.machine.cancel();
-      return { status: 'unexpected-changes', checkpoint: index, files: changedFiles(actual, start, this.checkpoints.files) };
-    }
-    this.externalChanges.clear();
-    await this.persist(true);
-
     const runner = new StepRunner(this.options.host, this.options.clock, this.machine, this.options.settings, {
       seed: this.options.presentation.humanMode?.seed ?? this.options.presentation.title,
       newFileEol: this.options.presentation.workspace?.newFileEol ?? 'lf'
     });
 
+    // Everything that can fail stays inside this block so the machine never remains "running".
     try {
+      const actual = await this.readActual();
+      if (!sameState(actual, start, this.checkpoints.files)) {
+        this.machine.cancel();
+        return { status: 'unexpected-changes', checkpoint: index, files: changedFiles(actual, start, this.checkpoints.files) };
+      }
+      this.externalChanges.clear();
+      await this.persist(true);
+      this.lastStep = index;
+
       const { outcome } = await runner.run(flat, start);
       if (outcome === 'aborted') {
         await this.writeCheckpoint(index);
@@ -159,8 +163,9 @@ export class PresentationSession {
       return { status: outcome, step: flat, checkpoint: this.machine.completedSteps };
     } catch (error) {
       this.machine.cancel();
-      await this.persist(false);
-      const files = changedFiles(await this.readActual(), start, this.checkpoints.files);
+      // Reporting must not hide the original error when files or storage are unavailable.
+      await this.persist(false).catch(() => undefined);
+      const files = await this.filesChangedBy(index).catch(() => []);
       return { status: 'error', step: flat, checkpoint: index, message: (error as Error).message, files };
     }
   }
@@ -181,11 +186,18 @@ export class PresentationSession {
     await this.currentRun;
   }
 
-  /** Restarts the current step: rollback to its start checkpoint, then run it again. */
+  /** Files that differ from the current checkpoint while no step is running, i.e. edits a restart would discard. */
+  async unexpectedFiles(): Promise<string[]> {
+    return this.machine.running ? [] : this.filesChangedBy(this.machine.completedSteps);
+  }
+
+  /**
+   * Restarts the current step: the running one, otherwise the one played last,
+   * otherwise (nothing played since start or restore) the upcoming one.
+   */
   async restartStep(): Promise<NextResult> {
     await this.interrupt('restart step');
-    let index = this.machine.completedSteps;
-    if (index >= this.steps.length) index = this.steps.length - 1;
+    const index = Math.min(this.lastStep ?? this.machine.completedSteps, this.steps.length - 1);
     await this.restore(index);
     return this.next();
   }
@@ -196,6 +208,7 @@ export class PresentationSession {
     await this.interrupt('restore checkpoint');
     const changed = await this.writeCheckpoint(index);
     this.machine.restore(index);
+    this.lastStep = undefined;
     this.externalChanges.clear();
     await this.persist(false);
     return changed;

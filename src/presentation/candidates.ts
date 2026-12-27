@@ -31,6 +31,8 @@ export interface CandidateGroup {
 export interface CandidateReport {
   note: string;
   generatedFrom: { start: string; end: string };
+  /** Binary or non-UTF-8 files, which cannot be presented as text. */
+  skipped?: string[];
   groups: CandidateGroup[];
 }
 

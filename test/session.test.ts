@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeEol } from '../src/utilities/text';
+import { BOM, normalizeEol } from '../src/utilities/text';
 import { PresentationSession } from '../src/presentation/session';
 import { MemoryHost, VirtualClock } from '../src/testing/hosts';
 import { resolvePacing } from '../src/engine/pacing';
@@ -330,4 +330,64 @@ test('PresentationSession refuses checkpoints outside the range', async () => {
   const { session } = makeSession(nonLinearPresentation(), startFiles());
   await assert.rejects(() => session.restore(99), RangeError);
   assert.ok(session instanceof PresentationSession);
+});
+
+test('files with a byte order mark can be presented and keep it', async () => {
+  const files = { 'page.html': BOM + PAGE_START, 'server.ts': BOM + SERVER_START };
+  const { session, host, checkpoints } = makeSession(nonLinearPresentation(), files);
+  for (let index = 0; index < checkpoints.steps.length; index += 1) assert.equal((await session.next()).status, 'completed');
+  for (const file of checkpoints.files) assert.equal(host.disk.get(file), BOM + checkpoints.states.at(-1)![file]);
+  await session.restore(0);
+  assert.equal(host.disk.get('page.html'), files['page.html']);
+
+  // Written without ever being opened in an editor.
+  const unopened = makeSession(nonLinearPresentation(), files);
+  await unopened.session.restore(4);
+  assert.equal(unopened.host.disk.get('server.ts'), BOM + unopened.checkpoints.states[4]['server.ts']);
+});
+
+test('a file or storage failure before typing reports an error and leaves the session usable', async () => {
+  const { session, host, store } = makeSession(nonLinearPresentation(), startFiles());
+  const readFile = host.readFile.bind(host);
+  host.readFile = async () => {
+    throw new Error('EBUSY');
+  };
+  const failed = await session.next();
+  assert.ok(failed.status === 'error' && failed.message === 'EBUSY');
+  assert.equal(session.running, false);
+  host.readFile = readFile;
+
+  const save = store.save.bind(store);
+  store.save = async () => {
+    throw new Error('storage unavailable');
+  };
+  assert.equal((await session.next()).status, 'error');
+  assert.equal(session.running, false);
+  store.save = save;
+
+  await session.restore(0);
+  assert.equal((await session.next()).status, 'completed');
+});
+
+test('restart while idle replays the step that was just played', async () => {
+  const { session, checkpoints } = makeSession(nonLinearPresentation(), startFiles());
+  await session.next();
+  await session.next();
+  for (let repeat = 0; repeat < 2; repeat += 1) {
+    const result = await session.restartStep();
+    assert.ok(result.status === 'completed' && result.step.step.id === checkpoints.steps[1].step.id);
+    assert.equal(session.machine.completedSteps, 2);
+  }
+  // After a restore nothing has been played yet: the upcoming step is the current one.
+  await session.restore(3);
+  const upcoming = await session.restartStep();
+  assert.ok(upcoming.status === 'completed' && upcoming.step.step.id === checkpoints.steps[3].step.id);
+});
+
+test('edits that a restart would discard are reported first', async () => {
+  const { session, host } = makeSession(nonLinearPresentation(), startFiles());
+  await session.next();
+  assert.deepEqual(await session.unexpectedFiles(), []);
+  host.externalEdit('page.html', 'user edit');
+  assert.deepEqual(await session.unexpectedFiles(), ['page.html']);
 });

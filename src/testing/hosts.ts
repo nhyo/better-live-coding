@@ -8,7 +8,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { ScrollPolicy } from '../config/types';
 import { Clock, EditorHost } from '../engine/host';
-import { Eol, Position, applyEol, detectEol, eolString, normalizeEol, positionToOffset } from '../utilities/text';
+import { BOM, Eol, Position, applyEol, detectEol, eolString, normalizeEol, positionToOffset } from '../utilities/text';
 
 export interface HostEvent {
   type: 'open' | 'select' | 'insert' | 'delete' | 'write' | 'deleteFile' | 'save' | 'suggest' | 'hints' | 'hide' | 'status';
@@ -23,6 +23,8 @@ interface Document {
   /** Text with the document's real line endings. */
   raw: string;
   eol: Eol;
+  /** Like VS Code, documents hide the byte order mark and write it back on save. */
+  bom: boolean;
   dirty: boolean;
 }
 
@@ -91,7 +93,9 @@ export class MemoryHost implements EditorHost {
         raw = '';
         this.writeToDisk(file, '');
       }
-      this.documents.set(file, { raw, eol: options?.eol ?? detectEol(raw), dirty: false });
+      const bom = raw.startsWith(BOM);
+      if (bom) raw = raw.slice(BOM.length);
+      this.documents.set(file, { raw, eol: options?.eol ?? detectEol(raw), bom, dirty: false });
     } else if (options?.create && this.doc(file).raw !== '') {
       throw new Error(`${file} already exists.`);
     }
@@ -150,7 +154,7 @@ export class MemoryHost implements EditorHost {
       document.eol = detectEol(text, document.eol);
       document.dirty = true;
     } else {
-      this.writeToDisk(file, text);
+      this.writeToDisk(file, this.loadFromDisk(file)?.startsWith(BOM) ? BOM + text : text);
     }
     this.record({ type: 'write', file });
   }
@@ -168,7 +172,7 @@ export class MemoryHost implements EditorHost {
   async saveWithoutFormatting(file: string): Promise<void> {
     const document = this.documents.get(file);
     if (!document) return;
-    this.writeToDisk(file, document.raw);
+    this.writeToDisk(file, document.bom ? BOM + document.raw : document.raw);
     document.dirty = false;
     this.record({ type: 'save', file, detail: 'withoutFormatting' });
   }
