@@ -5,6 +5,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-27
+
 ### Added
 
 - *Export Handout*: saves a presentation as Markdown with the description and code changes of every step.
@@ -105,6 +107,7 @@ All notable changes to this project are documented here. The format follows
 - Example: Basic TypeScript.
 - Unit, headless replay and VS Code integration tests; CI on Windows and Linux; tag-based VSIX releases.
 
+[1.7.0]: https://github.com/nhyo/better-live-coding/releases/tag/v1.7.0
 [1.6.0]: https://github.com/nhyo/better-live-coding/releases/tag/v1.6.0
 [1.5.0]: https://github.com/nhyo/better-live-coding/releases/tag/v1.5.0
 [1.4.0]: https://github.com/nhyo/better-live-coding/releases/tag/v1.4.0
