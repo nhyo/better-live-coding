@@ -124,7 +124,9 @@ If you find a typo after recording, choose *Correct the code* for the step that 
 the step: edit the right side and save. The correction is carried through all later steps, so you do not have to record again.
 
 - If a later step changes the same words, a dialog shows both versions and you decide which one that step ends with.
-- After a rename you are told which later steps still write the old name. Correct those steps in the same way.
+- After a rename you are told which later steps still write the old name, and *Rename … There Too* changes them all. It replaces
+  the whole word everywhere in the code of later steps, also in strings, comments and other files; titles and objectives stay as
+  they are. It is offered only if the new name was not used before.
 - Your working files are not changed. If they contain the old version, the next start offers to restore a checkpoint.
 - Only files that the step already creates or edits can be corrected, not the starting files. If you use
   `workspace.finalDirectory`, update it yourself.

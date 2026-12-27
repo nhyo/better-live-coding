@@ -24,7 +24,14 @@ export interface Revision {
   /** Later steps that change the corrected place in their own way. With a resolution they are already settled. */
   conflicts: (Conflict & { step: number })[];
   /** Names the correction removed but later steps still write, with the steps that do. */
-  leftovers: { name: string; steps: number[] }[];
+  leftovers: Leftover[];
+}
+
+export interface Leftover {
+  name: string;
+  steps: number[];
+  /** The new name, if the correction clearly renamed it and the presentation did not use that name before. */
+  renamedTo?: string;
 }
 
 /** Files whose content after the step can be corrected. */
@@ -32,7 +39,8 @@ export function correctableFiles(set: CheckpointSet, step: number): string[] {
   return set.files.filter((file) => typeof set.states[step + 1]?.[file] === 'string' && set.states[step][file] !== set.states[step + 1][file]);
 }
 
-export function reviseStep(presentation: Presentation, set: CheckpointSet, correction: Correction, resolution?: Resolution): Revision {
+/** `rename` lists leftovers that later steps should write with their new name. */
+export function reviseStep(presentation: Presentation, set: CheckpointSet, correction: Correction, resolution?: Resolution, rename: string[] = []): Revision {
   const { step: index, file } = correction;
   if (!correctableFiles(set, index).includes(file)) throw new Error(t('Step {0} does not write {1}.', index + 1, file));
   const text = normalizeEol(correction.text);
@@ -50,13 +58,17 @@ export function reviseStep(presentation: Presentation, set: CheckpointSet, corre
     states.push(carried.end);
   }
 
+  const leftovers = findLeftovers(set, text, states, correction);
+  const names = new Map(leftovers.flatMap(({ name, renamedTo }) => (renamedTo && rename.includes(name) ? [[name, renamedTo] as const] : [])));
+  if (names.size > 0) renameLater(steps, states, index + 1, names);
+
   // Playing the result must lead to exactly these files.
   const built = buildCheckpoints(result, set.states[0], set.eol);
   built.states.forEach((state, position) => {
     const wrong = built.files.find((name) => (state[name] ?? null) !== (states[position][name] ?? null));
     if (wrong) throw new Error(t('Step {0} cannot be adapted to the correction in {1}.', position, wrong));
   });
-  return { presentation: result, conflicts, leftovers: findLeftovers(set.states[index + 1][file] as string, text, states, index + 1) };
+  return { presentation: result, conflicts, leftovers: leftovers.filter(({ name }) => !names.has(name)) };
 }
 
 /** A later step on top of the corrected files. `oldStart` and `oldEnd` are the files around it before the correction. */
@@ -85,12 +97,8 @@ function carryOver(step: Step, oldStart: FileSet, oldEnd: FileSet, start: FileSe
 /** Prefers the operations as they were written, and never leaves a step without any. */
 function tidy(step: Step, operations: Operation[], start: FileSet, end: FileSet): Operation[] {
   const reaches = (candidate: Operation[]) => {
-    try {
-      const state = applyStep(start, { ...step, operations: candidate });
-      return Object.keys(end).every((file) => (state[file] ?? null) === (end[file] ?? null));
-    } catch {
-      return false;
-    }
+    const state = play(candidate, step, start);
+    return state !== undefined && Object.keys(end).every((file) => (state[file] ?? null) === (end[file] ?? null));
   };
   if (reaches(step.operations)) return step.operations;
   const labels = new Set(step.operations.map((operation) => operation.label));
@@ -140,8 +148,18 @@ function correctOperations(operations: Operation[], file: string, before: string
   return replaceOperations(operations, operations, file, created);
 }
 
+function rewriteFile(operations: Operation[], file: string, before: string | null, after: string | null): Operation[] {
+  if (after !== null) return correctOperations(operations, file, before, after);
+  return replaceOperations(operations, operations, file, operationsBetween(file, before, after));
+}
+
 function correctedText(edit: Operation, before: string | null, after: string): string | undefined {
-  const plan = planOperation({ [edit.file]: before }, { ...edit, expectAfter: undefined });
+  let plan;
+  try {
+    plan = planOperation({ [edit.file]: before }, { ...edit, expectAfter: undefined });
+  } catch {
+    return undefined;
+  }
   if (plan.kind === 'createFile' || plan.kind === 'replaceFile') return after;
   if (plan.kind !== 'edit' || edit.type === 'delete') return undefined;
   const head = plan.before.slice(0, plan.deleteStart);
@@ -194,13 +212,73 @@ export function mergeWords(base: string, mine: string, theirs: string): string |
   return result.map((word) => (word === '\u0000' ? '\n' : word)).join('');
 }
 
+const NAMES = /[\p{L}_$][\p{L}\p{N}_$]*/gu;
+
 /** A renamed variable is often used again by later steps, which a textual correction cannot know. */
-function findLeftovers(old: string, corrected: string, states: FileSet[], from: number): Revision['leftovers'] {
-  const names = (text: string) => text.match(/[\p{L}_$][\p{L}\p{N}_$]{2,}/gu) ?? [];
+function findLeftovers(set: CheckpointSet, corrected: string, states: FileSet[], { step, file }: Correction): Leftover[] {
+  const from = step + 1;
+  const old = set.states[from][file] as string;
+  const names = (text: string) => (text.match(NAMES) ?? []).filter((name) => name.length > 2);
   const count = (state: FileSet, name: string) => Object.values(state).reduce((total, text) => total + names(text ?? '').filter((item) => item === name).length, 0);
   const kept = new Set(names(corrected));
   return [...new Set(names(old))]
     .filter((name) => !kept.has(name) && count(states[from], name) === 0)
-    .map((name) => ({ name, steps: states.flatMap((state, index) => (index > from && count(state, name) > count(states[index - 1], name) ? [index - 1] : [])) }))
+    .map((name) => {
+      const steps = states.flatMap((state, index) => (index > from && count(state, name) > count(states[index - 1], name) ? [index - 1] : []));
+      const target = newName(old, corrected, name);
+      // Two different things must not end up with the same name.
+      const free = target !== undefined && !set.states.some((state) => Object.values(state).some((text) => new Set<string>(text?.match(NAMES)).has(target)));
+      return { name, steps, ...(free ? { renamedTo: target } : {}) };
+    })
     .filter((item) => item.steps.length > 0);
+}
+
+/** What the correction wrote in place of a name, if it is the same everywhere. */
+function newName(old: string, corrected: string, name: string): string | undefined {
+  const split = (text: string) => (text.match(WORDS) ?? []).map((word) => (word === '\n' ? '\u0000' : word));
+  const words = split(old);
+  const targets = new Set<string | undefined>();
+  for (const hunk of diffLines(words.join('\n'), split(corrected).join('\n'))) {
+    const removed = words.slice(hunk.oldStart, hunk.oldEnd);
+    if (!removed.includes(name)) continue;
+    const added = hunk.newLines[removed.indexOf(name)];
+    targets.add(removed.length === hunk.newLines.length && new RegExp(`^${NAMES.source}$`, 'u').test(added) ? added : undefined);
+  }
+  return targets.size === 1 ? [...targets][0] : undefined;
+}
+
+/** Writes names differently in every step from `first` on. The files before that step do not contain them. */
+function renameLater(steps: Step[], states: FileSet[], first: number, names: Map<string, string>): void {
+  const change = (text: string) => text.replace(NAMES, (name) => names.get(name) ?? name);
+  for (let index = first; index < steps.length; index += 1) {
+    const step = steps[index];
+    const [start, scripted] = [states[index], states[index + 1]];
+    const end = Object.fromEntries(Object.entries(scripted).map(([file, text]) => [file, text === null ? null : change(text)]));
+    states[index + 1] = end;
+    // Descriptions of the author stay as they are; everything that is code follows.
+    let operations = step.operations.map((operation) => {
+      const { text, anchor, expectBefore, expectAfter } = operation;
+      return {
+        ...operation,
+        ...(text === undefined ? {} : { text: Array.isArray(text) ? text.map(change) : change(text) }),
+        ...(anchor?.text === undefined ? {} : { anchor: { ...anchor, text: change(anchor.text) } }),
+        ...(expectBefore === undefined ? {} : { expectBefore: change(expectBefore) }),
+        ...(expectAfter === undefined ? {} : { expectAfter: change(expectAfter) })
+      };
+    });
+    const reached = play(operations, step, start);
+    // A column or an expression can point to the wrong place now.
+    for (const file of Object.keys(end)) {
+      if (!reached || reached[file] !== end[file]) operations = rewriteFile(operations, file, start[file] ?? null, end[file]);
+    }
+    if (operations.length > 0) step.operations = operations;
+  }
+}
+
+function play(operations: Operation[], step: Step, start: FileSet): FileSet | undefined {
+  try {
+    return applyStep(start, { ...step, operations });
+  } catch {
+    return undefined;
+  }
 }

@@ -5,6 +5,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- After correcting a name with *Correct the code*, one click renames it in all later steps too.
+
 ## [1.11.0] - 2026-12-27
 
 ### Added

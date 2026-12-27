@@ -81,19 +81,19 @@ export class StepEditor {
   }
 
   /** Saves the corrected code of a step. A place that a later step changes too needs a decision. */
-  async correct(target: StepFile, text: string, manual = true, resolution?: Resolution): Promise<void> {
+  async correct(target: StepFile, text: string, manual = true, resolution?: Resolution, rename?: string[]): Promise<void> {
     const { root } = target;
     this.requireEditable(root);
     const key = JSON.stringify(target);
     const options = { configFile: this.controller.configFile(), base: this.corrections.get(key) };
-    let result = await correctStepFile(root, { ...target, text }, { ...options, resolution });
+    let result = await correctStepFile(root, { ...target, text }, { ...options, resolution, rename });
     if (result.status === 'conflict') {
       // Automatic saving must not interrupt typing with a dialog.
       if (!manual) throw new Error(t('Not saved yet: a later step changes the same place. Save the file yourself to decide.'));
       const choice = await askForResolution(result.conflicts);
       if (!choice) throw new Error(t('Not saved, because a later step changes the same place.'));
       this.requireEditable(root);
-      result = await correctStepFile(root, { ...target, text }, { ...options, resolution: choice });
+      result = await correctStepFile(root, { ...target, text }, { ...options, resolution: choice, rename });
       if (result.status === 'conflict') return;
     }
     const { base, step, leftovers } = result;
@@ -107,8 +107,25 @@ export class StepEditor {
     vscode.window.setStatusBarMessage(t('Step {0} corrected. Later steps were adapted.', step + 1), 5000);
     if (manual && leftovers.length > 0) {
       const names = leftovers.slice(0, 5).map((item) => t('"{0}" in step {1}', item.name, item.steps.map((index) => index + 1).join(', ')));
-      void vscode.window.showWarningMessage(t('Step {0} was corrected, but later steps still write a name you removed: {1}. Correct those steps too if needed.', step + 1, names.join('; ')));
+      const renamed = leftovers.filter((item) => item.renamedTo);
+      const action = renamed.length === 1 ? t('Rename to "{0}" There Too', renamed[0].renamedTo) : t('Rename There Too');
+      void vscode.window
+        .showWarningMessage(t('Step {0} was corrected, but later steps still write a name you removed: {1}. Correct those steps too if needed.', step + 1, names.join('; ')), ...(renamed.length > 0 ? [action] : []))
+        .then(async (choice) => {
+          if (choice !== action) return;
+          try {
+            await this.renameLater(target, text, renamed.map((item) => item.name));
+          } catch (error) {
+            vscode.window.showErrorMessage(`Better Live Coding: ${(error as Error).message}`);
+          }
+        });
     }
+  }
+
+  /** Repeats a correction so that later steps use the new names as well. */
+  async renameLater(target: StepFile, text: string, names: string[]): Promise<void> {
+    await this.correct(target, text, true, undefined, names);
+    await this.code.refresh();
   }
 
   async undo(root: string): Promise<void> {

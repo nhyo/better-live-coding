@@ -5,7 +5,7 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 
 interface Api {
-  stepEditor: { apply(root: string, edit: object): Promise<void>; undo(root: string): Promise<void>; openCode(root: string, step: number, file: string): Promise<void> };
+  stepEditor: { apply(root: string, edit: object): Promise<void>; undo(root: string): Promise<void>; openCode(root: string, step: number, file: string): Promise<void>; renameLater(target: object, text: string, names: string[]): Promise<void> };
   handoutExporter: { create(root: string): Promise<string> };
   controller: {
     presenting: boolean;
@@ -62,6 +62,16 @@ export async function run(): Promise<void> {
   await stepEditor.undo(root);
   assert.equal(fs.readFileSync(config, 'utf8'), original, 'both saves are undone at once');
   await wait(() => code.getText().includes('second = 2;'), 'the open document follows the undo');
+  await write('second', 'other');
+  assert.match(await handoutExporter.create(root), /log\(first, second\)/, 'later steps still use the old name');
+  const [folder, stepId] = JSON.parse(code.uri.query) as string[];
+  await stepEditor.renameLater({ root: folder, stepId, file: 'app.ts' }, code.getText(), ['second']);
+  const renamed = await handoutExporter.create(root);
+  assert.match(renamed, /log\(first, other\)/);
+  assert.doesNotMatch(renamed, /(?<!Declare )\bsecond\b/, 'only the objective keeps the word');
+  await stepEditor.undo(root);
+  assert.equal(fs.readFileSync(config, 'utf8'), original, 'the rename is undone with its correction');
+  await wait(() => code.getText().includes('second = 2;'), 'the document follows again');
   await vscode.window.tabGroups.close(diff);
   log('✓ the code of a step was corrected by saving it, and restored');
 
