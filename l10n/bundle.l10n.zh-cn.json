@@ -440,10 +440,11 @@
   "$(code) Correct the code": "$(code) 修正代码",
   "later steps are adapted": "后面的步骤会跟随调整",
   "Leave at least one change in each of the two steps.": "拆开的两步都要至少保留一处改动。",
-  "These changes cannot be separated: change {0} in {1} builds on another one.": "这些改动不能分开：{1} 中的第 {0} 处改动依赖另一处。",
   "These changes cannot be separated: the result in {0} would be different.": "这些改动不能分开：否则 {0} 的结果会不同。",
   "$(split-horizontal) Split the step": "$(split-horizontal) 拆分步骤",
-  "{0} changes": "共 {0} 处改动",
-  "Check the changes that come first. The others become the next step.": "勾选先出现的改动，其余的会成为下一步",
-  "Title of the new step with the other changes": "新步骤（其余改动）的标题"
+  "Check the parts that come first. The others become the next step.": "勾选先出现的部分，其余的会成为下一步",
+  "Title of the new step with the other changes": "新步骤（其余改动）的标题",
+  "{0} parts": "共 {0} 个部分",
+  "{0} lines": "{0} 行",
+  "These changes cannot be separated: a change in {0} builds on another one.": "这些改动不能分开：{0} 中有改动依赖另一处。"
 }

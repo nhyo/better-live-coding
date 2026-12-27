@@ -114,7 +114,9 @@ These changes never alter the presented code. Like corrections, they count as a 
 middle of a presentation or practice session starts over. *Undo the last edit* in the list takes back edits made since the
 window was opened.
 
-A file that a step creates is a single change and cannot be split. Changes that build on each other stay together.
+Large pieces of code and new files are listed block by block when you split a step: functions, the methods of a class and other
+sections between blank lines. A method always brings the frame of its class. Code without blank lines in between stays in one
+piece, and changes that build on each other cannot be separated.
 
 ### Correct the code of a step
 

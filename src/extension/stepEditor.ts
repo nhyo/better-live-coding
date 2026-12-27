@@ -4,11 +4,12 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { parsePresentation } from '../config/load';
 import { Presentation, Step } from '../config/types';
-import { CorrectionBase, FileChange, StepEdit, availableEdits, correctStepFile, editPresentationFile, locateStep, summarizeOperations, undoPresentationEdit } from '../presentation/editSteps';
+import { CorrectionBase, FileChange, StepEdit, availableEdits, correctStepFile, editPresentationFile, locateStep, undoPresentationEdit } from '../presentation/editSteps';
 import { Resolution } from '../presentation/improvise';
 import { FileSet } from '../engine/operations';
 import { loadProject } from '../presentation/project';
 import { Revision, correctableFiles } from '../presentation/reviseStep';
+import { stepParts } from '../presentation/splitStep';
 import { t } from '../utilities/l10n';
 import { Controller, excerpt } from './controller';
 import { StepCodeFiles, StepFile } from './stepCode';
@@ -198,7 +199,7 @@ async function promptEdit(presentation: Presentation, index: number, correctable
     title: [t('$(edit) Change the title'), step.title],
     objective: [t('$(note) Describe the objective'), step.objective],
     merge: [t('$(fold-down) Join with the next step'), chapter.steps[at.step + 1]?.title],
-    split: [t('$(split-horizontal) Split the step'), t('{0} changes', step.operations.length)],
+    split: [t('$(split-horizontal) Split the step'), start && t('{0} parts', stepParts(step, start).length)],
     chapterTitle: [t('$(book) Rename the chapter'), chapter.title],
     splitChapter: [t('$(split-vertical) Start a new chapter here'), undefined],
     joinChapter: [t('$(fold-up) Join with the previous chapter'), presentation.chapters[at.chapter - 1]?.title]
@@ -234,12 +235,17 @@ async function promptEdit(presentation: Presentation, index: number, correctable
 async function promptSplit(step: Step, index: number, start: FileSet): Promise<StepEdit | undefined> {
   const icons = { create: 'new-file', delete: 'trash', add: 'diff-added', change: 'diff-modified', remove: 'diff-removed', show: 'eye' };
   const heading = `${index + 1}. ${step.title}`;
+  const parts = stepParts(step, start);
   const picked = await vscode.window.showQuickPick(
-    summarizeOperations(step, start).map(({ file, kind, line }, position) => ({ label: `$(${icons[kind]}) ${line || file}`, description: line ? file : undefined, position })),
-    { title: heading, placeHolder: t('Check the changes that come first. The others become the next step.'), canPickMany: true, matchOnDescription: true, ignoreFocusOut: true }
+    parts.map(({ file, kind, line, lines, depth }, position) => ({
+      label: `${depth ? '\u2003\u2003' : ''}$(${icons[kind]}) ${line || file}`,
+      description: [line ? file : '', lines > 1 ? t('{0} lines', lines) : ''].filter(Boolean).join(' · '),
+      position
+    })),
+    { title: heading, placeHolder: t('Check the parts that come first. The others become the next step.'), canPickMany: true, matchOnDescription: true, ignoreFocusOut: true }
   );
   if (!picked) return undefined;
-  if (picked.length === 0 || picked.length === step.operations.length) throw new Error(t('Leave at least one change in each of the two steps.'));
+  if (picked.length === 0 || picked.length === parts.length) throw new Error(t('Leave at least one change in each of the two steps.'));
   const title = await vscode.window.showInputBox({
     title: heading,
     prompt: t('Title of the new step with the other changes'),

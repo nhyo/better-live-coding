@@ -5,9 +5,10 @@ import * as path from 'node:path';
 import { buildCheckpoints } from '../src/checkpoints/checkpoints';
 import { copyTree } from '../src/checkpoints/fileStore';
 import { Presentation } from '../src/config/types';
-import { StepEdit, availableEdits, editPresentation, editPresentationFile, locateStep, summarizeOperations, undoPresentationEdit } from '../src/presentation/editSteps';
+import { StepEdit, availableEdits, editPresentation, editPresentationFile, locateStep, undoPresentationEdit } from '../src/presentation/editSteps';
 import { loadProject, validateProject } from '../src/presentation/project';
 import { buildRecording, recordedFile } from '../src/presentation/recording';
+import { stepParts } from '../src/presentation/splitStep';
 import { ROOT, nonLinearPresentation, tempDir } from './helpers';
 
 const outline = (presentation: Presentation) => presentation.chapters.map((chapter) => [chapter.title, ...chapter.steps.map((step) => step.title)]);
@@ -107,7 +108,7 @@ function oneStep(before: string, after: string) {
 test('a step is split, also so that a later change comes first', () => {
   const { presentation, states } = oneStep('a\n\nb\n\nc\n', 'one\na\n\nb\ntwo\n\nthree\nc\n');
   assert.equal(presentation.chapters[0].steps[0].operations.length, 3);
-  assert.deepEqual(summarizeOperations(presentation.chapters[0].steps[0], { 'a.ts': 'a\n\nb\n\nc\n' }).map((item) => [item.kind, item.line]), [['add', 'one'], ['add', 'two'], ['add', 'three']]);
+  assert.deepEqual(stepParts(presentation.chapters[0].steps[0], { 'a.ts': 'a\n\nb\n\nc\n' }).map((item) => [item.kind, item.line]), [['add', 'one'], ['add', 'two'], ['add', 'three']]);
   Object.assign(presentation.chapters[0].steps[0], { objective: 'Everything', pace: 'slow' });
   const split = (first: number[]) => editPresentation(presentation, { kind: 'split', step: 0, first, title: ' Rest ' }, { 'a.ts': 'a\n\nb\n\nc\n' });
   const result = split([2]);
@@ -137,7 +138,7 @@ test('every split of random changes leads to the same files or is refused', () =
     const after = before.flatMap((item) => (random(4) === 0 ? Array.from({ length: random(3) }, line) : [item]));
     if (before.join() === after.join()) continue;
     const { presentation, states } = oneStep(before.join('\n'), after.join('\n'));
-    const count = presentation.chapters[0].steps[0].operations.length;
+    const count = stepParts(presentation.chapters[0].steps[0], { 'a.ts': before.join('\n') }).length;
     if (count < 2) continue;
     const first = Array.from({ length: count }, (_, index) => index).filter(() => random(2) === 0);
     if (first.length === 0 || first.length === count) continue;
@@ -151,4 +152,81 @@ test('every split of random changes leads to the same files or is refused', () =
     }
   }
   assert.ok(done > 500 && refused < 20, `${done} split, ${refused} refused`);
+});
+
+const CLASS_FILE = `import { a } from './a';
+
+export class Shop {
+  items = [];
+
+  add(item) {
+    this.items.push(item);
+  }
+
+  remove(item) {
+    this.items = this.items.filter((other) => other !== item);
+  }
+
+  total() {
+    return this.items.length;
+  }
+}
+
+function helper() {
+  return 1;
+
+}
+`;
+
+function newFile(text: string) {
+  const presentation = demo();
+  presentation.chapters[0].steps[0].operations = [{ type: 'createFile', file: 'a', text }];
+  const split = (first: number[]) => {
+    const changed = editPresentation(presentation, { kind: 'split', step: 0, first, title: 'Rest' }, { a: null });
+    return { changed, texts: buildCheckpoints(changed, {}, {}).states.map((state) => state.a).slice(1, 3) };
+  };
+  return { presentation, split, parts: stepParts(presentation.chapters[0].steps[0], { a: null }) };
+}
+
+test('a new file is built up block by block', () => {
+  const { presentation, split, parts } = newFile(CLASS_FILE);
+  assert.deepEqual(
+    parts.map((part) => [part.depth, part.line, part.lines]),
+    [[0, "import { a } from './a';", 1], [0, 'export class Shop {', 2], [1, 'items = [];', 1], [1, 'add(item) {', 3], [1, 'remove(item) {', 3], [1, 'total() {', 3], [0, 'function helper() {', 3]]
+  );
+  assert.ok(availableEdits(presentation, 0).includes('split'));
+  const { changed, texts } = split([3]);
+  assert.deepEqual(texts, ['export class Shop {\n  add(item) {\n    this.items.push(item);\n  }\n}\n', CLASS_FILE]);
+  assert.equal(changed.chapters[0].steps[0].operations[0].type, 'createFile');
+  assert.equal(split([1, 2, 3, 4, 5]).texts[0], CLASS_FILE.slice(CLASS_FILE.indexOf('export'), CLASS_FILE.indexOf('\nfunction')));
+  assert.equal(split([0, 1, 2]).texts[0], "import { a } from './a';\n\nexport class Shop {\n  items = [];\n}\n");
+});
+
+test('other languages are divided at sensible places', () => {
+  const python = newFile('import os\n\n\nclass A:\n    def one(self):\n        x = 1\n\n        return x\n\n    def two(self):\n        y = 1\n\n        return y\n\n    def three(self):\n        return 3\n\n\nprint(1)\n');
+  assert.deepEqual(python.parts.map((part) => part.line), ['import os', 'class A:', 'def one(self):', 'def two(self):', 'def three(self):', 'print(1)']);
+  assert.equal(python.split([3]).texts[0], 'class A:\n    def two(self):\n        y = 1\n\n        return y\n');
+  const html = newFile('<ul>\n  <li>\n\n  </li>\n\n</ul>\n\n<p></p>\n');
+  assert.deepEqual(html.parts.map((part) => part.line), ['<ul>', '<p></p>']);
+  assert.equal(newFile('one\ntwo\n').parts.length, 1);
+});
+
+test('every choice of blocks ends with the same new file', () => {
+  const { split, parts } = newFile(CLASS_FILE);
+  for (let bits = 1; bits < 2 ** parts.length - 1; bits += 1) {
+    const first = parts.map((_, index) => index).filter((index) => bits & (1 << index));
+    // All methods with their class and everything else is the whole file.
+    if (first.length === parts.length - 1 && !first.includes(1)) continue;
+    const { texts } = split(first);
+    assert.equal(texts[1], CLASS_FILE);
+    for (const [index, part] of parts.entries()) if (index !== 1) assert.equal((texts[0] as string).includes(part.line), first.includes(index));
+  }
+});
+
+test('inserted blocks stay apart from the code around them', () => {
+  const presentation = demo();
+  presentation.chapters[0].steps[0].operations = [{ type: 'insertAfter', file: 'a', anchor: { text: 'top' }, text: '\n\nfirst();\n\nsecond();' }];
+  const changed = editPresentation(presentation, { kind: 'split', step: 0, first: [1], title: 'x' }, { a: 'top\nend\n' });
+  const { states } = buildCheckpoints(changed, { a: 'top\nend\n' }, {});
+  assert.deepEqual([states[1].a, states[2].a], ['top\n\nsecond();\nend\n', 'top\n\nfirst();\n\nsecond();\nend\n']);
 });
