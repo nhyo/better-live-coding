@@ -31,6 +31,12 @@ test('all required commands are contributed with their exact titles', () => {
   }
 });
 
+test('every command used in menus and views is contributed', () => {
+  const known = new Set(manifest.contributes.commands.map((command: { command: string }) => command.command));
+  for (const items of Object.values(manifest.contributes.menus) as { command: string }[][]) for (const item of items) assert.ok(known.has(item.command), item.command);
+  for (const welcome of manifest.contributes.viewsWelcome) for (const [, id] of welcome.contents.matchAll(/command:([\w.]+)/g)) assert.ok(known.has(id), id);
+});
+
 test('Enter is bound only in presentation mode, with a focused editor, never in the terminal', () => {
   const enter = manifest.contributes.keybindings.filter((binding: { key: string }) => binding.key === 'enter');
   assert.equal(enter.length, 2);

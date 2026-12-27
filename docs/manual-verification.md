@@ -17,5 +17,5 @@ a person before presenting:
 - [ ] *Reload Window* in the middle of a step, then *Start Presentation Mode*: the restore dialog lists only declared
       files.
 - [ ] Recording: the title prompts, *Finish Recording* › *Play from the Beginning* and the discard confirmation work;
-      after *Reload Window* the status bar shows the recording again.
+      after *Reload Window* the status bar and the Recording panel show the recording again.
 - [ ] `Ctrl+Alt+P/S/R/Q` do not collide with your other keybindings.

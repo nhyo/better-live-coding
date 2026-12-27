@@ -56,6 +56,15 @@ The fastest way to create a presentation is to write the code once:
    title. **Undo Last Recorded Step** removes the last mark without touching your files.
 4. Repeat, then run **Finish Recording** and choose *Play from the Beginning*.
 
+The **Recording** panel in the Better Live Coding side bar shows what is going on while you write:
+
+- **Now: step N** – the files you changed since the last mark, with added and removed lines, updated as you type.
+- **Recorded steps** – what each step contains; the pencil renames a step.
+- **Not recorded** – files that cannot be recorded, such as images.
+
+Select a file to compare it before and after the step. *Record this step…* and *Finish recording…* are in the list; the
+toolbar also has undo and discard.
+
 Each step replays the *result* of your edits, not typos and detours. Within a step, new files come first, then edits from
 top to bottom, then deletions; adjust `presentation.json` if you want to explain it in another order. An existing
 presentation is renamed to a backup, never overwritten. A recording survives a window reload.

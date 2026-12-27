@@ -50,27 +50,44 @@
       {
         "command": "betterLiveCoding.startRecording",
         "title": "Start Recording",
-        "category": "Better Live Coding"
+        "category": "Better Live Coding",
+        "icon": "$(circle-large-filled)"
       },
       {
         "command": "betterLiveCoding.recordStep",
         "title": "Record Step",
-        "category": "Better Live Coding"
+        "category": "Better Live Coding",
+        "icon": "$(check)"
       },
       {
         "command": "betterLiveCoding.undoRecordedStep",
         "title": "Undo Last Recorded Step",
-        "category": "Better Live Coding"
+        "category": "Better Live Coding",
+        "icon": "$(discard)"
       },
       {
         "command": "betterLiveCoding.finishRecording",
         "title": "Finish Recording",
-        "category": "Better Live Coding"
+        "category": "Better Live Coding",
+        "icon": "$(play)"
       },
       {
         "command": "betterLiveCoding.discardRecording",
         "title": "Discard Recording",
-        "category": "Better Live Coding"
+        "category": "Better Live Coding",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "betterLiveCoding.renameRecordedStep",
+        "title": "Rename Recorded Step",
+        "category": "Better Live Coding",
+        "icon": "$(edit)"
+      },
+      {
+        "command": "betterLiveCoding.showRecordedChange",
+        "title": "Show Recorded Change",
+        "category": "Better Live Coding",
+        "icon": "$(diff)"
       },
       {
         "command": "betterLiveCoding.start",
@@ -186,6 +203,11 @@
     },
     "views": {
       "betterLiveCoding": [
+        {
+          "id": "betterLiveCoding.recordingView",
+          "name": "Recording",
+          "when": "!betterLiveCoding.presentationMode"
+        },
         {
           "type": "webview",
           "id": "betterLiveCoding.preview",
@@ -354,9 +376,58 @@
         {
           "command": "betterLiveCoding.discardRecording",
           "when": "betterLiveCoding.recording"
+        },
+        {
+          "command": "betterLiveCoding.renameRecordedStep",
+          "when": "false"
+        },
+        {
+          "command": "betterLiveCoding.showRecordedChange",
+          "when": "false"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "betterLiveCoding.recordStep",
+          "when": "view == betterLiveCoding.recordingView && betterLiveCoding.recording",
+          "group": "navigation@1"
+        },
+        {
+          "command": "betterLiveCoding.undoRecordedStep",
+          "when": "view == betterLiveCoding.recordingView && betterLiveCoding.recording",
+          "group": "navigation@2"
+        },
+        {
+          "command": "betterLiveCoding.finishRecording",
+          "when": "view == betterLiveCoding.recordingView && betterLiveCoding.recording",
+          "group": "navigation@3"
+        },
+        {
+          "command": "betterLiveCoding.discardRecording",
+          "when": "view == betterLiveCoding.recordingView && betterLiveCoding.recording",
+          "group": "1_discard@1"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "betterLiveCoding.renameRecordedStep",
+          "when": "view == betterLiveCoding.recordingView && viewItem == step",
+          "group": "inline"
+        },
+        {
+          "command": "betterLiveCoding.recordStep",
+          "when": "view == betterLiveCoding.recordingView && viewItem == pending",
+          "group": "inline"
         }
       ]
-    }
+    },
+    "viewsWelcome": [
+      {
+        "view": "betterLiveCoding.recordingView",
+        "contents": "Create a presentation by writing the code once. Mark each finished step; typos and detours are not recorded.\n[Start Recording](command:betterLiveCoding.startRecording)",
+        "when": "!betterLiveCoding.recording"
+      }
+    ]
   },
   "scripts": {
     "compile": "tsc -p .",

@@ -3,6 +3,13 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Recording panel in the side bar: live list of unrecorded changes, content of every recorded step, files that cannot be
+  recorded, before/after comparison, and buttons to record, undo, finish and rename.
+
 ## [1.1.0] - 2026-12-26
 
 ### Added

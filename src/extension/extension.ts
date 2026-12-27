@@ -2,21 +2,25 @@ import * as vscode from 'vscode';
 import { Controller } from './controller';
 import { PreviewViewProvider } from './previewView';
 import { Recorder } from './recorder';
+import { RecordingView } from './recordingView';
 
-export function activate(context: vscode.ExtensionContext): { controller: Controller; recorder: Recorder } {
+export function activate(context: vscode.ExtensionContext): { controller: Controller; recorder: Recorder; recordingView: RecordingView } {
   const preview = new PreviewViewProvider();
   const controller = new Controller(context, preview);
   const recorder = new Recorder(controller);
+  const recordingView = new RecordingView(recorder);
   controller.recorder = recorder;
-  context.subscriptions.push(controller, recorder, vscode.window.registerWebviewViewProvider(PreviewViewProvider.viewId, preview));
+  context.subscriptions.push(controller, recorder, recordingView, vscode.window.registerWebviewViewProvider(PreviewViewProvider.viewId, preview));
 
-  const commands: Record<string, () => Promise<unknown>> = {
+  const commands: Record<string, (argument?: unknown) => Promise<unknown>> = {
     'betterLiveCoding.initialize': () => controller.initialize(),
     'betterLiveCoding.startRecording': () => recorder.start(),
     'betterLiveCoding.recordStep': () => recorder.record(),
     'betterLiveCoding.undoRecordedStep': () => recorder.undo(),
     'betterLiveCoding.finishRecording': () => recorder.finish(),
     'betterLiveCoding.discardRecording': () => recorder.discard(),
+    'betterLiveCoding.renameRecordedStep': (node) => recordingView.rename(node),
+    'betterLiveCoding.showRecordedChange': (node) => recordingView.showChange(node),
     'betterLiveCoding.start': () => controller.start(),
     'betterLiveCoding.nextStep': () => controller.nextStep(),
     'betterLiveCoding.pauseResume': () => controller.pauseResume(),
@@ -32,9 +36,9 @@ export function activate(context: vscode.ExtensionContext): { controller: Contro
   };
   for (const [name, handler] of Object.entries(commands)) {
     context.subscriptions.push(
-      vscode.commands.registerCommand(name, async () => {
+      vscode.commands.registerCommand(name, async (argument?: unknown) => {
         try {
-          await handler();
+          await handler(argument);
         } catch (error) {
           vscode.window.showErrorMessage(`Better Live Coding: ${(error as Error).message}`);
         }
@@ -42,7 +46,7 @@ export function activate(context: vscode.ExtensionContext): { controller: Contro
     );
   }
   void recorder.resume();
-  return { controller, recorder };
+  return { controller, recorder, recordingView };
 }
 
 export function deactivate(): void {

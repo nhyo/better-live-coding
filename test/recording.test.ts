@@ -12,11 +12,14 @@ import {
   captureRecording,
   discardRecording,
   finishRecording,
+  isRecordable,
   loadRecording,
   operationsForChanges,
   pendingChanges,
   recordStep,
+  renameStep,
   startRecording,
+  summarizeChanges,
   undoStep
 } from '../src/presentation/recording';
 import { PresentationSession } from '../src/presentation/session';
@@ -184,4 +187,36 @@ test('the documented exclude setting matches the built-in default', () => {
 test('unchanged content yields no operations', () => {
   const files: RecordedFiles = { f: { eol: 'lf', text: 'same\n' } };
   assert.deepEqual(operationsForChanges(files, { f: { eol: 'crlf', text: 'same\n' } }), []);
+});
+
+test('change summaries count lines per file', () => {
+  const file = (text: string) => ({ eol: 'lf' as const, text });
+  const before: RecordedFiles = { edit: file('a\nb\nc\n'), grow: file('a\n'), gone: file('x\ny\n') };
+  assert.deepEqual(summarizeChanges(before, { edit: file('a\nB\nc\n'), grow: file('a\nb\n'), gone: null, made: file('1\n2\n3') }), [
+    { file: 'edit', kind: 'edited', added: 1, removed: 1 },
+    { file: 'grow', kind: 'edited', added: 1, removed: 0 },
+    { file: 'gone', kind: 'deleted', added: 0, removed: 2 },
+    { file: 'made', kind: 'created', added: 3, removed: 0 }
+  ]);
+});
+
+test('live tracking follows the same rules as a full capture', async () => {
+  const root = tempDir();
+  const files = ['src/app.ts', 'dist/app.js', 'src/build/x.ts', '.env.local', 'node_modules/x/index.js', '.better-live-coding/README.md', 'demo.json'];
+  writeTree(root, Object.fromEntries(files.map((file) => [file, 'x'])));
+  const recording = { workingDirectory: '.', exclude: DEFAULT_RECORDING_EXCLUDE };
+  const captured = Object.keys((await captureRecording(root, recording, 'demo.json')).files);
+  assert.deepEqual(captured, ['src/app.ts']);
+  assert.deepEqual(files.filter((file) => isRecordable(root, recording, file, 'demo.json')), captured);
+});
+
+test('renaming a step keeps its content', async () => {
+  const root = tempDir();
+  writeTree(root, START);
+  const recording = await recordDemo(root);
+  const renamed = await renameStep(root, recording, 0, 'Better title');
+  assert.deepEqual(renamed.steps.map((step) => step.title), ['Better title', 'Use a helper']);
+  assert.deepEqual(renamed.steps[0].changes, recording.steps[0].changes);
+  assert.deepEqual(await loadRecording(root), renamed);
+  await assert.rejects(renameStep(root, recording, 5, 'x'), /does not exist/);
 });
