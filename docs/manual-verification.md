@@ -21,6 +21,8 @@ a person before presenting:
 - [ ] *Create Presentation from Git Commits*: check commits in the list, enter a title and play; with an uncommitted change in
       one of the files the warning lists it.
 - [ ] *Edit Steps*: every entry of the menu works, and after a change the list opens again at the same step.
+- [ ] *Correct the code*: correct a line that a later step changes too and save; the dialog shows both versions, both answers do
+      what they say, and Escape leaves the file unsaved.
 - [ ] `Ctrl+Alt+.` and `Ctrl+Alt+,` change the speed while a step is being typed; the panel shows the new time.
 - [ ] *Export Handout*: the save dialog suggests `handout.md`, and the preview opens after saving.
 - [ ] Practice: write a step by hand; the links in the Steps panel work; *Write this step for me* and *Start this step again*

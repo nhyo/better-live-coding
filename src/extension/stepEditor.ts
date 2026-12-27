@@ -1,18 +1,32 @@
-/** "Edit Steps": a list of all steps and the prompts to describe, join and group them. */
+/** "Edit Steps": a list of all steps and the prompts to describe, join, group and correct them. */
 
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { parsePresentation } from '../config/load';
 import { Presentation } from '../config/types';
-import { FileChange, StepEdit, availableEdits, editPresentationFile, locateStep, undoPresentationEdit } from '../presentation/editSteps';
+import { CorrectionBase, FileChange, StepEdit, availableEdits, correctStepFile, editPresentationFile, locateStep, undoPresentationEdit } from '../presentation/editSteps';
+import { Resolution } from '../presentation/improvise';
+import { loadProject } from '../presentation/project';
+import { Revision, correctableFiles } from '../presentation/reviseStep';
 import { t } from '../utilities/l10n';
-import type { Controller } from './controller';
+import { Controller, excerpt } from './controller';
+import { StepCodeFiles, StepFile } from './stepCode';
 
 export class StepEditor {
   /** Edits of this window that can be undone, per folder. */
   private readonly changes = new Map<string, FileChange[]>();
 
-  constructor(private readonly controller: Controller) {}
+  /** The correction saved last, per document. */
+  private readonly corrections = new Map<string, CorrectionBase>();
+  readonly code: StepCodeFiles;
+
+  constructor(private readonly controller: Controller) {
+    this.code = new StepCodeFiles(controller, (target, text, manual) => this.correct(target, text, manual));
+  }
+
+  dispose(): void {
+    this.code.dispose();
+  }
 
   async run(): Promise<void> {
     if (this.controller.presenting) {
@@ -35,7 +49,14 @@ export class StepEditor {
         continue;
       }
       current = step;
-      const edit = await promptEdit(presentation, step);
+      const files = await this.filesOf(root, step);
+      const edit = await promptEdit(presentation, step, files.length > 0);
+      if (edit === 'code') {
+        const file = files.length === 1 ? files[0] : await vscode.window.showQuickPick(files, { placeHolder: t('Which file do you want to correct?') });
+        if (!file) continue;
+        await this.openCode(root, step, file);
+        return;
+      }
       if (edit) await this.apply(root, edit);
     }
   }
@@ -46,6 +67,45 @@ export class StepEditor {
     const change = await editPresentationFile(root, edit, this.controller.configFile());
     this.changes.set(root, [...(this.changes.get(root) ?? []), change]);
     await this.controller.reloadPreview(root);
+    await this.code.refresh();
+  }
+
+  async openCode(root: string, step: number, file: string): Promise<void> {
+    const presentation = await this.read(root);
+    const at = locateStep(presentation, step);
+    const stepId = presentation.chapters[at.chapter].steps[at.step].id;
+    await this.code.open({ root, stepId, file }, step);
+  }
+
+  /** Saves the corrected code of a step. A place that a later step changes too needs a decision. */
+  async correct(target: StepFile, text: string, manual = true, resolution?: Resolution): Promise<void> {
+    const { root } = target;
+    this.requireEditable(root);
+    const key = JSON.stringify(target);
+    const options = { configFile: this.controller.configFile(), base: this.corrections.get(key) };
+    let result = await correctStepFile(root, { ...target, text }, { ...options, resolution });
+    if (result.status === 'conflict') {
+      // Automatic saving must not interrupt typing with a dialog.
+      if (!manual) throw new Error(t('Not saved yet: a later step changes the same place. Save the file yourself to decide.'));
+      const choice = await askForResolution(result.conflicts);
+      if (!choice) throw new Error(t('Not saved, because a later step changes the same place.'));
+      this.requireEditable(root);
+      result = await correctStepFile(root, { ...target, text }, { ...options, resolution: choice });
+      if (result.status === 'conflict') return;
+    }
+    const { base, step, leftovers } = result;
+    this.corrections.set(key, base);
+    const changes = (this.changes.get(root) ?? []).slice();
+    // Several saves of one correction are undone together.
+    if (changes[changes.length - 1]?.before === base.change.before) changes.pop();
+    if (base.change.before !== base.change.after) changes.push(base.change);
+    this.changes.set(root, changes);
+    await this.controller.reloadPreview(root);
+    vscode.window.setStatusBarMessage(t('Step {0} corrected. Later steps were adapted.', step + 1), 5000);
+    if (manual && leftovers.length > 0) {
+      const names = leftovers.slice(0, 5).map((item) => t('"{0}" in step {1}', item.name, item.steps.map((index) => index + 1).join(', ')));
+      void vscode.window.showWarningMessage(t('Step {0} was corrected, but later steps still write a name you removed: {1}. Correct those steps too if needed.', step + 1, names.join('; ')));
+    }
   }
 
   async undo(root: string): Promise<void> {
@@ -60,6 +120,7 @@ export class StepEditor {
       throw error;
     }
     await this.controller.reloadPreview(root);
+    await this.code.refresh();
   }
 
   private requireEditable(root: string): void {
@@ -67,6 +128,11 @@ export class StepEditor {
     const file = path.resolve(root, this.controller.configFile());
     const open = vscode.workspace.textDocuments.find((document) => document.uri.toString() === vscode.Uri.file(file).toString());
     if (open?.isDirty) throw new Error(t('Save {0} first; it has unsaved changes.', this.controller.configFile()));
+  }
+
+  private async filesOf(root: string, step: number): Promise<string[]> {
+    const { project } = await loadProject(root, { configFile: this.controller.configFile() });
+    return project?.checkpoints ? correctableFiles(project.checkpoints, step) : [];
   }
 
   private async read(root: string): Promise<Presentation> {
@@ -109,11 +175,29 @@ function pickStep(presentation: Presentation, active: number, undoable: number):
   });
 }
 
-async function promptEdit(presentation: Presentation, index: number): Promise<StepEdit | undefined> {
+async function askForResolution(conflicts: Revision['conflicts']): Promise<Resolution | undefined> {
+  const steps = [...new Set(conflicts.map((item) => item.step + 1))].join(', ');
+  const choice = await vscode.window.showWarningMessage(
+    t('Step {0} changes the place you corrected. Which version should it end with?', steps),
+    {
+      modal: true,
+      detail: conflicts
+        .slice(0, 3)
+        .map((item) => t('Step {0}, {1}\nYour correction:\n{2}\n\nThis step so far:\n{3}', item.step + 1, item.file, excerpt(item.mine), excerpt(item.script)))
+        .join('\n\n')
+    },
+    t('Keep My Correction'),
+    t('Keep the Later Step')
+  );
+  return choice === t('Keep My Correction') ? 'mine' : choice === t('Keep the Later Step') ? 'script' : undefined;
+}
+
+async function promptEdit(presentation: Presentation, index: number, correctable: boolean): Promise<StepEdit | 'code' | undefined> {
   const at = locateStep(presentation, index);
   const chapter = presentation.chapters[at.chapter];
   const step = chapter.steps[at.step];
-  const labels: Record<StepEdit['kind'], [string, string | undefined]> = {
+  const labels: Record<StepEdit['kind'] | 'code', [string, string | undefined]> = {
+    code: [t('$(code) Correct the code'), t('later steps are adapted')],
     title: [t('$(edit) Change the title'), step.title],
     objective: [t('$(note) Describe the objective'), step.objective],
     merge: [t('$(fold-down) Join with the next step'), chapter.steps[at.step + 1]?.title],
@@ -122,11 +206,12 @@ async function promptEdit(presentation: Presentation, index: number): Promise<St
     joinChapter: [t('$(fold-up) Join with the previous chapter'), presentation.chapters[at.chapter - 1]?.title]
   };
   const picked = await vscode.window.showQuickPick(
-    availableEdits(presentation, index).map((kind) => ({ label: labels[kind][0], description: labels[kind][1], kind_: kind })),
+    [...availableEdits(presentation, index), ...(correctable ? (['code'] as const) : [])].map((kind) => ({ label: labels[kind][0], description: labels[kind][1], kind_: kind })),
     { title: `${index + 1}. ${step.title}`, placeHolder: t('What do you want to change?') }
   );
   if (!picked) return undefined;
   const kind = picked.kind_;
+  if (kind === 'code') return kind;
   if (kind === 'merge' || kind === 'joinChapter') return { kind, step: index };
   if (kind === 'objective') {
     const objective = await vscode.window.showInputBox({

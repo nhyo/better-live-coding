@@ -108,9 +108,20 @@ Recorded and imported steps only have a title. Run **Better Live Coding: Edit St
 - join a step with the next one, for example after importing very small commits;
 - start a new chapter at a step, rename a chapter or join it with the previous one.
 
-These changes never alter the presented code. They do count as a new version of the presentation: progress saved in the
+These changes never alter the presented code. Like corrections, they count as a new version of the presentation: progress saved in the
 middle of a presentation or practice session starts over. *Undo the last edit* in the list takes back edits made since the
 window was opened.
+
+### Correct the code of a step
+
+If you find a typo after recording, choose *Correct the code* for the step that writes it. The file opens before and after
+the step: edit the right side and save. The correction is carried through all later steps, so you do not have to record again.
+
+- If a later step changes the same words, a dialog shows both versions and you decide which one that step ends with.
+- After a rename you are told which later steps still write the old name. Correct those steps in the same way.
+- Your working files are not changed. If they contain the old version, the next start offers to restore a checkpoint.
+- Only files that the step already creates or edits can be corrected, not the starting files. If you use
+  `workspace.finalDirectory`, update it yourself.
 
 ## Export a handout
 

@@ -5,7 +5,7 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 
 interface Api {
-  stepEditor: { apply(root: string, edit: object): Promise<void>; undo(root: string): Promise<void> };
+  stepEditor: { apply(root: string, edit: object): Promise<void>; undo(root: string): Promise<void>; openCode(root: string, step: number, file: string): Promise<void> };
   handoutExporter: { create(root: string): Promise<string> };
   controller: {
     presenting: boolean;
@@ -32,6 +32,34 @@ export async function run(): Promise<void> {
   await stepEditor.undo(root);
   assert.match(await handoutExporter.create(root), /### 1\. .+\n\nDeclare second\n/);
   log('✓ a joined step was restored, and the handout contains the description');
+
+  const config = path.join(root, '.better-live-coding', 'presentation.json');
+  const original = fs.readFileSync(config, 'utf8');
+  const working = fs.readFileSync(app, 'utf8');
+  await stepEditor.openCode(root, 0, 'app.ts');
+  const diff = vscode.window.tabGroups.activeTabGroup.activeTab!;
+  assert.ok(diff.input instanceof vscode.TabInputTextDiff);
+  const code = await vscode.workspace.openTextDocument(diff.input.modified);
+  const write = async (from: string, to: string) => {
+    const change = new vscode.WorkspaceEdit();
+    const at = code.getText().indexOf(from);
+    assert.ok(at >= 0, `${from} is shown`);
+    change.replace(code.uri, new vscode.Range(code.positionAt(at), code.positionAt(at + from.length)), to);
+    assert.ok(await vscode.workspace.applyEdit(change));
+    assert.ok(await code.save(), 'the correction is saved');
+  };
+  await write('second = 2', 'second = 22');
+  await write('second = 22', 'second = 3');
+  const corrected = await handoutExporter.create(root);
+  assert.match(corrected, /const second = 3;/);
+  assert.doesNotMatch(corrected, /second = 2/);
+  assert.equal(fs.readFileSync(app, 'utf8'), working, 'the working files are not touched');
+  await stepEditor.undo(root);
+  assert.equal(fs.readFileSync(config, 'utf8'), original, 'both saves are undone at once');
+  await wait(() => code.getText().includes('second = 2;'), 'the open document follows the undo');
+  await vscode.window.tabGroups.close(diff);
+  log('✓ the code of a step was corrected by saving it, and restored');
+
   await command('startPractice');
   assert.equal(controller.session!.steps[0].step.objective, 'Declare second');
   await assert.rejects(stepEditor.apply(root, { kind: 'merge', step: 0 }), /Exit/);

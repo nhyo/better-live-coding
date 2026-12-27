@@ -5,6 +5,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- *Correct the code* in *Edit Steps*: fix a mistake in a recorded step by editing and saving it. Later steps are adapted, and
+  steps that still use a renamed variable are pointed out.
+
 ## [1.8.0] - 2026-12-27
 
 ### Added
