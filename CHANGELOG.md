@@ -9,6 +9,9 @@ All notable changes to this project are documented here. The format follows
 
 - Recording panel in the side bar: live list of unrecorded changes, content of every recorded step, files that cannot be
   recorded, before/after comparison, and buttons to record, undo, finish and rename.
+- *Play from the Beginning* and *Continue from the Current State* buttons in the panel when the folder has a presentation.
+- Simplified Chinese interface: commands, settings, panels, prompts and validation messages follow the display language of
+  VS Code.
 
 ## [1.1.0] - 2026-12-26
 

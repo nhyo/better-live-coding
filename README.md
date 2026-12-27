@@ -63,7 +63,8 @@ The **Recording** panel in the Better Live Coding side bar shows what is going o
 - **Not recorded** – files that cannot be recorded, such as images.
 
 Select a file to compare it before and after the step. *Record this step…* and *Finish recording…* are in the list; the
-toolbar also has undo and discard.
+toolbar also has undo and discard. When you are not recording and the folder has a presentation, the panel offers
+*Play from the Beginning* and *Continue from the Current State*.
 
 Each step replays the *result* of your edits, not typos and detours. Within a step, new files come first, then edits from
 top to bottom, then deletions; adjust `presentation.json` if you want to explain it in another order. An existing

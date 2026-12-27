@@ -3,8 +3,10 @@ import { Controller } from './controller';
 import { PreviewViewProvider } from './previewView';
 import { Recorder } from './recorder';
 import { RecordingView } from './recordingView';
+import { setTranslator } from '../utilities/l10n';
 
 export function activate(context: vscode.ExtensionContext): { controller: Controller; recorder: Recorder; recordingView: RecordingView } {
+  setTranslator((message, ...values) => vscode.l10n.t(message, ...values));
   const preview = new PreviewViewProvider();
   const controller = new Controller(context, preview);
   const recorder = new Recorder(controller);

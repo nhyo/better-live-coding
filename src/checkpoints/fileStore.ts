@@ -7,22 +7,23 @@
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import { isInside, isSensitivePath, normalizeRelativePath } from '../utilities/paths';
+import { t } from '../utilities/l10n';
 
 export class UnsafePathError extends Error {}
 
 /** Resolves a relative path below `base`, refusing escapes (including through symlinks). */
 export async function resolveInside(base: string, relative: string): Promise<string> {
   const normalized = normalizeRelativePath(relative);
-  if (isSensitivePath(normalized)) throw new UnsafePathError(`Refusing to access sensitive path ${normalized}.`);
+  if (isSensitivePath(normalized)) throw new UnsafePathError(t('Refusing to access sensitive path {0}.', normalized));
   const absolute = path.resolve(base, normalized);
-  if (!isInside(path.resolve(base), absolute)) throw new UnsafePathError(`${relative} escapes ${base}.`);
+  if (!isInside(path.resolve(base), absolute)) throw new UnsafePathError(t('{0} escapes {1}.', relative, base));
   // If the file (or its nearest existing parent) is a symlink pointing outside, refuse.
   let probe = absolute;
   for (;;) {
     try {
       const real = await fs.realpath(probe);
       const realBase = await fs.realpath(base).catch(() => path.resolve(base));
-      if (!isInside(realBase, real)) throw new UnsafePathError(`${relative} resolves outside ${base} through a link.`);
+      if (!isInside(realBase, real)) throw new UnsafePathError(t('{0} resolves outside {1} through a link.', relative, base));
       break;
     } catch (error) {
       if (error instanceof UnsafePathError) throw error;

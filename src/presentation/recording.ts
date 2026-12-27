@@ -20,6 +20,7 @@ import { isInside, isSensitivePath, normalizeRelativePath } from '../utilities/p
 import { Eol, decodeText, detectEol, normalizeEol } from '../utilities/text';
 import { candidateOperationsForFile, diffLines } from './candidates';
 import { CHECKPOINT_DIRECTORY, INITIAL_SNAPSHOT, MANIFEST } from './project';
+import { t } from '../utilities/l10n';
 
 export const RECORDING_FILE = `${CONFIG_DIRECTORY}/recording.json`;
 
@@ -108,7 +109,7 @@ export async function captureFiles(base: string, options: { exclude?: string[]; 
   });
   if (names.length > MAX_FILES) {
     throw new RecordingError(
-      `The folder contains ${names.length} files (limit ${MAX_FILES}). Record a subfolder, or add generated folders to "betterLiveCoding.recordingExclude".`
+      t('The folder contains {0} files (limit {1}). Record a subfolder, or add generated folders to "betterLiveCoding.recordingExclude".', names.length, MAX_FILES)
     );
   }
   const files: RecordedFiles = {};
@@ -120,7 +121,7 @@ export async function captureFiles(base: string, options: { exclude?: string[]; 
     else files[name] = file;
     total += file?.text.length ?? 0;
     if (total > MAX_TOTAL_BYTES) {
-      throw new RecordingError('The folder contains too much text to record. Record a subfolder, or extend "betterLiveCoding.recordingExclude".');
+      throw new RecordingError(t('The folder contains too much text to record. Record a subfolder, or extend "betterLiveCoding.recordingExclude".'));
     }
   }
   return { files, skipped };
@@ -230,7 +231,7 @@ export interface BuiltRecording {
 
 /** Builds the presentation and proves that playing it reproduces every recorded state. */
 export function buildRecording(recording: Recording, title: string): BuiltRecording {
-  if (recording.steps.length === 0) throw new RecordingError('Nothing has been recorded yet.');
+  if (recording.steps.length === 0) throw new RecordingError(t('Nothing has been recorded yet.'));
   const createdEols: Eol[] = [];
   const steps = recording.steps.map((step, index) => {
     const before = recordedState(recording, index);
@@ -248,7 +249,7 @@ export function buildRecording(recording: Recording, title: string): BuiltRecord
     chapters: [{ id: 'recorded', title, steps }]
   };
   const failure = validatePresentationObject(presentation).diagnostics.find((item) => item.severity === 'error');
-  if (failure) throw new RecordingError(`The recording cannot be turned into a presentation: ${failure.message}`);
+  if (failure) throw new RecordingError(t('The recording cannot be turned into a presentation: {0}', failure.message));
 
   const declared = declaredFiles(presentation);
   const initial: InitialSnapshot = { version: 1, files: Object.fromEntries(declared.map((file) => [file, recording.initial[file] ?? null])) };
@@ -258,7 +259,7 @@ export function buildRecording(recording: Recording, title: string): BuiltRecord
     const expected = recordedState(recording, index);
     for (const file of declared) {
       if (state[file] !== (expected[file]?.text ?? null)) {
-        throw new RecordingError(`Step ${index} does not reproduce the recorded content of ${file}.`);
+        throw new RecordingError(t('Step {0} does not reproduce the recorded content of {1}.', index, file));
       }
     }
   });
@@ -279,10 +280,10 @@ export async function loadRecording(root: string): Promise<Recording | undefined
   try {
     data = JSON.parse(source) as Recording;
   } catch {
-    throw new RecordingError(`${RECORDING_FILE} is not valid JSON.`);
+    throw new RecordingError(t('{0} is not valid JSON.', RECORDING_FILE));
   }
   if (data?.version !== 1 || typeof data.workingDirectory !== 'string' || !data.initial || !Array.isArray(data.steps) || !Array.isArray(data.exclude)) {
-    throw new RecordingError(`${RECORDING_FILE} is not a recording this version understands.`);
+    throw new RecordingError(t('{0} is not a recording this version understands.', RECORDING_FILE));
   }
   // The file can be edited or come with a repository: never follow it outside the workspace.
   data.workingDirectory = normalizeRelativePath(data.workingDirectory, 'workingDirectory');
@@ -301,7 +302,7 @@ export async function startRecording(
   root: string,
   options: { workingDirectory?: string; exclude?: string[]; configFile?: string } = {}
 ): Promise<{ recording: Recording; skipped: string[] }> {
-  if (await exists(path.join(root, RECORDING_FILE))) throw new RecordingError('A recording is already in progress.');
+  if (await exists(path.join(root, RECORDING_FILE))) throw new RecordingError(t('A recording is already in progress.'));
   const recording: Recording = {
     version: 1,
     workingDirectory: normalizeRelativePath(options.workingDirectory || '.', 'workingDirectory'),
@@ -316,14 +317,14 @@ export async function startRecording(
 }
 
 export async function recordStep(root: string, recording: Recording, title: string, changes: RecordedStep['changes']): Promise<Recording> {
-  if (Object.keys(changes).length === 0) throw new RecordingError('Nothing changed since the last recorded step.');
+  if (Object.keys(changes).length === 0) throw new RecordingError(t('Nothing changed since the last recorded step.'));
   const next = { ...recording, steps: [...recording.steps, { title, changes }] };
   await saveRecording(root, next);
   return next;
 }
 
 export async function renameStep(root: string, recording: Recording, index: number, title: string): Promise<Recording> {
-  if (!recording.steps[index]) throw new RecordingError(`Step ${index + 1} does not exist.`);
+  if (!recording.steps[index]) throw new RecordingError(t('Step {0} does not exist.', index + 1));
   const next = { ...recording, steps: recording.steps.map((step, position) => (position === index ? { ...step, title } : step)) };
   await saveRecording(root, next);
   return next;
@@ -331,7 +332,7 @@ export async function renameStep(root: string, recording: Recording, index: numb
 
 /** Forgets the last mark. The files keep their content, so the changes become part of the next step. */
 export async function undoStep(root: string, recording: Recording): Promise<Recording> {
-  if (recording.steps.length === 0) throw new RecordingError('There is no recorded step to undo.');
+  if (recording.steps.length === 0) throw new RecordingError(t('There is no recorded step to undo.'));
   const next = { ...recording, steps: recording.steps.slice(0, -1) };
   await saveRecording(root, next);
   return next;
@@ -352,7 +353,7 @@ export interface FinishResult {
 export async function finishRecording(root: string, recording: Recording, title: string, configFile = CONFIG_FILE): Promise<FinishResult> {
   const { presentation, initial } = buildRecording(recording, title);
   const config = path.resolve(root, configFile);
-  if (!isInside(path.resolve(root), config)) throw new RecordingError(`${configFile} is outside the workspace folder.`);
+  if (!isInside(path.resolve(root), config)) throw new RecordingError(t('{0} is outside the workspace folder.', configFile));
   const backups: string[] = [];
   for (const file of [configFile, INITIAL_SNAPSHOT, MANIFEST]) {
     const backup = await moveToBackup(root, file);
@@ -365,7 +366,7 @@ export async function finishRecording(root: string, recording: Recording, title:
   const result = await generateCheckpointFiles(root, { configFile });
   if (!result.ok) {
     const failure = result.diagnostics.find((item) => item.severity === 'error');
-    throw new RecordingError(`The recorded presentation could not be loaded: ${failure?.message ?? 'unknown error'}. The recording was kept.`);
+    throw new RecordingError(t('The recorded presentation could not be loaded: {0}. The recording was kept.', failure?.message ?? t('unknown error')));
   }
   await discardRecording(root);
   return { presentation, written: [configFile, INITIAL_SNAPSHOT, ...result.written], backups };

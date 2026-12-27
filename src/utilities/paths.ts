@@ -5,6 +5,8 @@
  * be declared as presentation files.
  */
 
+import { t } from './l10n';
+
 export class PathError extends Error {}
 
 const SENSITIVE_SEGMENTS = new Set([
@@ -55,20 +57,20 @@ export function isSensitivePath(relativePath: string): boolean {
  */
 export function normalizeRelativePath(input: string, label = 'path'): string {
   if (typeof input !== 'string' || input.trim() === '') {
-    throw new PathError(`${label} must be a non-empty relative path.`);
+    throw new PathError(t('{0} must be a non-empty relative path.', label));
   }
   const value = input.replace(/\\/g, '/');
   if (value.startsWith('/') || /^[a-zA-Z]:/.test(value) || value.startsWith('//')) {
-    throw new PathError(`${label} "${input}" must be relative to the workspace, not absolute.`);
+    throw new PathError(t('{0} "{1}" must be relative to the workspace, not absolute.', label, input));
   }
   if (/[\u0000-\u001f<>"|?*]/.test(value)) {
-    throw new PathError(`${label} "${input}" contains characters that are not allowed in paths.`);
+    throw new PathError(t('{0} "{1}" contains characters that are not allowed in paths.', label, input));
   }
   const segments: string[] = [];
   for (const segment of value.split('/')) {
     if (segment === '' || segment === '.') continue;
     if (segment === '..') {
-      throw new PathError(`${label} "${input}" escapes its base directory with "..".`);
+      throw new PathError(t('{0} "{1}" escapes its base directory with "..".', label, input));
     }
     segments.push(segment);
   }

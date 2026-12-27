@@ -19,15 +19,19 @@ import { CONFIG_README, STARTER_PRESENTATION } from '../presentation/template';
 import { isInside } from '../utilities/paths';
 import { PreviewViewProvider } from './previewView';
 import { VscodeHost } from './vscodeHost';
+import { t } from '../utilities/l10n';
 
 const CONTEXT_ACTIVE = 'betterLiveCoding.presentationMode';
 const CONTEXT_RUNNING = 'betterLiveCoding.running';
+/** Shows the play buttons of the recording panel. */
+const CONTEXT_AVAILABLE = 'betterLiveCoding.presentationAvailable';
 
 export class Controller implements vscode.Disposable {
   private session: PresentationSession | undefined;
   private host: VscodeHost | undefined;
   private project: Project | undefined;
   private active = false;
+  presentationAvailable = false;
   /** Set on activation; a presentation must not rewrite files that are being recorded. */
   recorder: { readonly isRecording: boolean; resume(): Promise<void> } | undefined;
   readonly output: vscode.OutputChannel;
@@ -45,12 +49,35 @@ export class Controller implements vscode.Disposable {
     this.disposables.push(
       this.output,
       this.statusItem,
-      vscode.workspace.onDidChangeTextDocument((event) => this.onDocumentChanged(event))
+      vscode.workspace.onDidChangeTextDocument((event) => this.onDocumentChanged(event)),
+      vscode.workspace.onDidChangeWorkspaceFolders(() => this.watchPresentation()),
+      vscode.workspace.onDidChangeConfiguration((event) => {
+        if (event.affectsConfiguration('betterLiveCoding.presentationFile')) this.watchPresentation();
+      })
     );
+    this.watchPresentation();
+  }
+
+  private presentationWatchers: vscode.Disposable[] = [];
+
+  /** Keeps the play buttons in step with the presentation file appearing or disappearing. */
+  private watchPresentation(): void {
+    for (const item of this.presentationWatchers) item.dispose();
+    this.presentationWatchers = (vscode.workspace.workspaceFolders ?? []).flatMap((folder) => {
+      const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(folder, this.configFile()), false, true, false);
+      return [watcher, watcher.onDidCreate(() => this.refreshAvailability()), watcher.onDidDelete(() => this.refreshAvailability())];
+    });
+    void this.refreshAvailability();
+  }
+
+  async refreshAvailability(): Promise<void> {
+    const found = await Promise.all((vscode.workspace.workspaceFolders ?? []).map((folder) => exists(path.join(folder.uri.fsPath, this.configFile()))));
+    this.presentationAvailable = found.includes(true);
+    await vscode.commands.executeCommand('setContext', CONTEXT_AVAILABLE, this.presentationAvailable);
   }
 
   dispose(): void {
-    for (const item of this.disposables) item.dispose();
+    for (const item of [...this.disposables, ...this.presentationWatchers]) item.dispose();
   }
 
   // ---------------------------------------------------------------- commands
@@ -63,22 +90,22 @@ export class Controller implements vscode.Disposable {
     const configFile = path.join(root, CONFIG_FILE);
     if (await exists(configFile)) {
       const choice = await vscode.window.showWarningMessage(
-        `${CONFIG_FILE} already exists. Initialization never overwrites an existing presentation.`,
-        'Open Existing',
-        'Add Missing Files Only'
+        t('{0} already exists. Initialization never overwrites an existing presentation.', CONFIG_FILE),
+        t('Open Existing'),
+        t('Add Missing Files Only')
       );
-      if (choice === 'Open Existing') {
+      if (choice === t('Open Existing')) {
         await vscode.window.showTextDocument(vscode.Uri.file(configFile));
         return;
       }
-      if (choice !== 'Add Missing Files Only') return;
+      if (choice !== t('Add Missing Files Only')) return;
     } else if (await exists(configDirectory)) {
       const choice = await vscode.window.showWarningMessage(
-        `${CONFIG_DIRECTORY}/ already exists without presentation.json. Create the missing files?`,
-        'Create Missing Files',
-        'Cancel'
+        t('{0}/ already exists without presentation.json. Create the missing files?', CONFIG_DIRECTORY),
+        t('Create Missing Files'),
+        t('Cancel')
       );
-      if (choice !== 'Create Missing Files') return;
+      if (choice !== t('Create Missing Files')) return;
     }
     await fs.mkdir(path.join(configDirectory, 'checkpoints'), { recursive: true });
     const schemaSource = path.join(this.context.extensionPath, 'schemas', 'presentation.schema.json');
@@ -88,23 +115,23 @@ export class Controller implements vscode.Disposable {
     await writeIfMissing(path.join(configDirectory, 'checkpoints', '.gitkeep'), '');
     await vscode.window.showTextDocument(vscode.Uri.file(configFile), { preview: false });
     vscode.window.showInformationMessage(
-      'Presentation created. Set workspace.workingDirectory and the files you present, then run "Generate Checkpoints" and "Validate Presentation".'
+      t('Presentation created. Set workspace.workingDirectory and the files you present, then run "Generate Checkpoints" and "Validate Presentation".')
     );
   }
 
   async start(): Promise<boolean> {
     if (this.active) {
-      vscode.window.showInformationMessage('Better Live Coding presentation mode is already active.');
+      vscode.window.showInformationMessage(t('Better Live Coding presentation mode is already active.'));
       return true;
     }
     await this.recorder?.resume();
     if (this.recorder?.isRecording) {
-      vscode.window.showWarningMessage('A recording is in progress. Finish or discard it before presenting.');
+      vscode.window.showWarningMessage(t('A recording is in progress. Finish or discard it before presenting.'));
       return false;
     }
     const folder = await this.pickFolder(true);
     if (!folder) {
-      vscode.window.showErrorMessage(`No ${this.configFile()} found. Run "Better Live Coding: Initialize Presentation" first.`);
+      vscode.window.showErrorMessage(t('No {0} found. Run "Better Live Coding: Initialize Presentation" first.', this.configFile()));
       return false;
     }
     const root = folder.uri.fsPath;
@@ -112,23 +139,23 @@ export class Controller implements vscode.Disposable {
     const workspaceConfig = project?.presentation.workspace;
     if (project && !project.workingDirectoryExists && workspaceConfig?.initialDirectory) {
       const choice = await vscode.window.showInformationMessage(
-        `Working directory "${workspaceConfig.workingDirectory}" does not exist. Create it as a copy of "${workspaceConfig.initialDirectory}"?`,
-        { modal: true, detail: 'Environment files, credentials, node_modules and VCS folders are never copied.' },
-        'Create Working Directory'
+        t('Working directory "{0}" does not exist. Create it as a copy of "{1}"?', workspaceConfig.workingDirectory, workspaceConfig.initialDirectory),
+        { modal: true, detail: t('Environment files, credentials, node_modules and VCS folders are never copied.') },
+        t('Create Working Directory')
       );
-      if (choice !== 'Create Working Directory') return false;
+      if (choice !== t('Create Working Directory')) return false;
       const copied = await copyTree(path.resolve(root, workspaceConfig.initialDirectory), project.workingDirectory);
       this.output.appendLine(`Created ${workspaceConfig.workingDirectory} with ${copied.length} files from ${workspaceConfig.initialDirectory}.`);
       ({ project, diagnostics } = await loadProject(root, { configFile: this.configFile() }));
     }
-    this.logDiagnostics('Start Presentation Mode', diagnostics);
+    this.logDiagnostics(t('Start Presentation Mode'), diagnostics);
     if (!project?.checkpoints || diagnostics.some((item) => item.severity === 'error')) {
       const errors = diagnostics.filter((item) => item.severity === 'error');
       const choice = await vscode.window.showErrorMessage(
-        `The presentation cannot start: ${errors[0]?.message ?? 'unknown error'}${errors.length > 1 ? ` (+${errors.length - 1} more)` : ''}`,
-        'Show Details'
+        t('The presentation cannot start: {0}{1}', errors[0]?.message ?? t('unknown error'), errors.length > 1 ? t(' (+{0} more)', errors.length - 1) : ''),
+        t('Show Details')
       );
-      if (choice === 'Show Details') this.output.show(true);
+      if (choice === t('Show Details')) this.output.show(true);
       return false;
     }
     this.project = project;
@@ -150,11 +177,11 @@ export class Controller implements vscode.Disposable {
       const files = await this.session.filesChangedBy(fallback);
       const label = this.checkpointLabel(fallback);
       const choice = await vscode.window.showWarningMessage(
-        `The presentation files do not match any checkpoint${saved?.running ? ' (a step was interrupted)' : ''}. Restore ${label}?`,
-        { modal: true, detail: `Only these declared files will be rewritten:\n${files.map((file) => `• ${file}`).join('\n')}\n\nNo other file is touched.` },
-        'Restore'
+        t('The presentation files do not match any checkpoint{0}. Restore {1}?', saved?.running ? t(' (a step was interrupted)') : '', label),
+        { modal: true, detail: t('Only these declared files will be rewritten:\n{0}\n\nNo other file is touched.', files.map((file) => `• ${file}`).join('\n')) },
+        t('Restore')
       );
-      if (choice !== 'Restore') {
+      if (choice !== t('Restore')) {
         this.session = undefined;
         return false;
       }
@@ -176,7 +203,7 @@ export class Controller implements vscode.Disposable {
     this.output.appendLine(`Presentation "${project.presentation.title}" started at ${this.checkpointLabel(index)}.`);
     const next = this.session.nextStep;
     vscode.window.setStatusBarMessage(
-      next ? `Better Live Coding ready · press Enter for "${next.step.title}"` : 'Better Live Coding · all steps complete. Use Restart or Restore Checkpoint.',
+      next ? t('Better Live Coding ready · press Enter for "{0}"', next.step.title) : t('Better Live Coding · all steps complete. Use Restart or Restore Checkpoint.'),
       6000
     );
     return true;
@@ -193,11 +220,11 @@ export class Controller implements vscode.Disposable {
     }
     // Reject a second Enter synchronously while a step runs.
     if (this.session.running) {
-      vscode.window.setStatusBarMessage('Better Live Coding: a step is already running.', 1500);
+      vscode.window.setStatusBarMessage(t('Better Live Coding: a step is already running.'), 1500);
       return;
     }
     if (!this.session.nextStep) {
-      vscode.window.showInformationMessage('All presentation steps are complete.');
+      vscode.window.showInformationMessage(t('All presentation steps are complete.'));
       return;
     }
     const pending = this.session.next();
@@ -215,16 +242,16 @@ export class Controller implements vscode.Disposable {
       case 'ignored':
         return;
       case 'finished':
-        vscode.window.showInformationMessage('All presentation steps are complete.');
+        vscode.window.showInformationMessage(t('All presentation steps are complete.'));
         break;
       case 'unexpected-changes': {
-        this.updateStatus('Unexpected edits detected');
+        this.updateStatus(t('Unexpected edits detected'));
         const choice = await vscode.window.showWarningMessage(
-          `Declared files changed since ${this.checkpointLabel(result.checkpoint)}. Restore it and run the step?`,
-          { modal: true, detail: `Files that will be rewritten:\n${result.files.map((file) => `• ${file}`).join('\n')}` },
-          'Restore and Continue'
+          t('Declared files changed since {0}. Restore it and run the step?', this.checkpointLabel(result.checkpoint)),
+          { modal: true, detail: t('Files that will be rewritten:\n{0}', result.files.map((file) => `• ${file}`).join('\n')) },
+          t('Restore and Continue')
         );
-        if (choice === 'Restore and Continue') {
+        if (choice === t('Restore and Continue')) {
           await session.restore(result.checkpoint);
           this.updateStatus();
           await this.nextStep();
@@ -235,9 +262,9 @@ export class Controller implements vscode.Disposable {
       case 'error': {
         this.output.appendLine(`ERROR in step "${result.step.step.id}": ${result.message}`);
         const choice = await vscode.window.showErrorMessage(
-          `Step "${result.step.step.title}" stopped: ${result.message}`,
-          { modal: true, detail: result.files.length ? `Changed files: ${result.files.join(', ')}` : undefined },
-          `Restore ${this.checkpointLabel(result.checkpoint)}`
+          t('Step "{0}" stopped: {1}', result.step.step.title, result.message),
+          { modal: true, detail: result.files.length ? t('Changed files: {0}', result.files.join(', ')) : undefined },
+          t('Restore {0}', this.checkpointLabel(result.checkpoint))
         );
         if (choice) await session.restore(result.checkpoint);
         break;
@@ -249,8 +276,8 @@ export class Controller implements vscode.Disposable {
       case 'completed': {
         this.output.appendLine(`Step "${result.step.step.id}" ${result.status} · now at ${this.checkpointLabel(result.checkpoint)}.`);
         const next = session.nextStep;
-        if (next) vscode.window.setStatusBarMessage(`✓ ${result.step.step.title} · Enter for "${next.step.title}"`, 5000);
-        else vscode.window.showInformationMessage('All live-coding steps are complete and verified.');
+        if (next) vscode.window.setStatusBarMessage(t('✓ {0} · Enter for "{1}"', result.step.step.title, next.step.title), 5000);
+        else vscode.window.showInformationMessage(t('All live-coding steps are complete and verified.'));
         break;
       }
     }
@@ -261,24 +288,24 @@ export class Controller implements vscode.Disposable {
   async pauseResume(): Promise<void> {
     const paused = this.session?.togglePause();
     if (paused === undefined) {
-      vscode.window.setStatusBarMessage('Better Live Coding: no step is typing.', 2000);
+      vscode.window.setStatusBarMessage(t('Better Live Coding: no step is typing.'), 2000);
       return;
     }
     if (paused) {
       await this.host?.hideWidgets();
-      this.updateStatus('Paused · Ctrl+Alt+P to resume');
+      this.updateStatus(t('Paused · {0} to resume', process.platform === 'darwin' ? 'Cmd+Alt+P' : 'Ctrl+Alt+P'));
     } else {
-      this.updateStatus('Resumed');
+      this.updateStatus(t('Resumed'));
     }
     this.refreshPreview();
   }
 
   async skip(): Promise<void> {
     if (!this.session?.skip()) {
-      vscode.window.setStatusBarMessage('Better Live Coding: no running step to skip.', 2000);
+      vscode.window.setStatusBarMessage(t('Better Live Coding: no running step to skip.'), 2000);
       return;
     }
-    this.updateStatus('Completing step from its checkpoint');
+    this.updateStatus(t('Completing step from its checkpoint'));
   }
 
   async restartStep(): Promise<void> {
@@ -286,11 +313,11 @@ export class Controller implements vscode.Disposable {
     const files = await this.session.unexpectedFiles();
     if (files.length > 0) {
       const choice = await vscode.window.showWarningMessage(
-        'Restart the current step and discard the edits made since its checkpoint?',
-        { modal: true, detail: `Files that will be rewritten:\n${files.map((file) => `• ${file}`).join('\n')}` },
-        'Restart Step'
+        t('Restart the current step and discard the edits made since its checkpoint?'),
+        { modal: true, detail: t('Files that will be rewritten:\n{0}', files.map((file) => `• ${file}`).join('\n')) },
+        t('Restart Step')
       );
-      if (choice !== 'Restart Step' || !this.active || !this.session) return;
+      if (choice !== t('Restart Step') || !this.active || !this.session) return;
     }
     const pending = this.session.restartStep();
     await this.setContext();
@@ -306,14 +333,14 @@ export class Controller implements vscode.Disposable {
     const session = this.session!;
     const files = await session.filesChangedBy(0);
     const choice = await vscode.window.showWarningMessage(
-      'Restart from the initial checkpoint?',
+      t('Restart from the initial checkpoint?'),
       {
         modal: true,
-        detail: files.length ? `Only declared files are rewritten:\n${files.map((file) => `• ${file}`).join('\n')}` : 'All declared files already match the initial checkpoint.'
+        detail: files.length ? t('Only declared files are rewritten:\n{0}', files.map((file) => `• ${file}`).join('\n')) : t('All declared files already match the initial checkpoint.')
       },
-      'Restart'
+      t('Restart')
     );
-    if (choice !== 'Restart') return;
+    if (choice !== t('Restart')) return;
     await session.restore(0);
     await this.setContext();
     this.updateStatus();
@@ -327,20 +354,20 @@ export class Controller implements vscode.Disposable {
     const session = this.session!;
     const items = session.checkpoints.states.map((_, index) => ({
       label: this.checkpointLabel(index),
-      description: index === session.machine.completedSteps ? 'current' : index === session.steps.length ? 'final' : '',
+      description: index === session.machine.completedSteps ? t('current') : index === session.steps.length ? t('final') : '',
       index
     }));
-    const picked = await vscode.window.showQuickPick(items, { placeHolder: 'Restore a checkpoint (only declared files are written)' });
+    const picked = await vscode.window.showQuickPick(items, { placeHolder: t('Restore a checkpoint (only declared files are written)') });
     if (!picked) return;
     await session.interrupt('restore checkpoint');
     const files = await session.filesChangedBy(picked.index);
     if (files.length > 0) {
       const confirm = await vscode.window.showWarningMessage(
-        `Restore ${picked.label}?`,
-        { modal: true, detail: `Files that will be rewritten:\n${files.map((file) => `• ${file}`).join('\n')}` },
-        'Restore'
+        t('Restore {0}?', picked.label),
+        { modal: true, detail: t('Files that will be rewritten:\n{0}', files.map((file) => `• ${file}`).join('\n')) },
+        t('Restore')
       );
-      if (confirm !== 'Restore') return;
+      if (confirm !== t('Restore')) return;
     }
     await session.restore(picked.index);
     await this.setContext();
@@ -361,21 +388,22 @@ export class Controller implements vscode.Disposable {
   async validate(): Promise<void> {
     const folder = await this.pickFolder(true);
     if (!folder) {
-      vscode.window.showErrorMessage(`No ${this.configFile()} found in this workspace.`);
+      vscode.window.showErrorMessage(t('No {0} found in this workspace.', this.configFile()));
       return;
     }
     const report = await validateProject(folder.uri.fsPath, { configFile: this.configFile() });
     this.output.clear();
-    this.output.appendLine(`Validate Presentation · ${folder.name}`);
-    this.output.appendLine(`${report.chapters} chapters · ${report.steps} steps · ${report.files.length} declared files`);
-    this.output.appendLine(`${report.errors} error(s), ${report.warnings} warning(s)`);
-    if (report.finalVerified !== undefined) this.output.appendLine(`Final directory match: ${report.finalVerified ? 'yes' : 'NO'}`);
+    this.output.appendLine(t('Validate Presentation · {0}', folder.name));
+    this.output.appendLine(t('{0} chapters · {1} steps · {2} declared files', report.chapters, report.steps, report.files.length));
+    this.output.appendLine(t('{0} error(s), {1} warning(s)', report.errors, report.warnings));
+    if (report.finalVerified === true) this.output.appendLine(t('The final state matches the final directory.'));
+    if (report.finalVerified === false) this.output.appendLine(t('The final state does NOT match the final directory.'));
     if (report.currentCheckpoint !== undefined && report.currentCheckpoint >= 0) {
-      this.output.appendLine(`Working directory is at checkpoint ${report.currentCheckpoint}.`);
+      this.output.appendLine(t('The working directory is at checkpoint {0}.', report.currentCheckpoint));
     }
     for (const item of report.diagnostics) this.output.appendLine(formatDiagnostic(item));
     this.output.show(true);
-    const summary = `Validation: ${report.errors} error(s), ${report.warnings} warning(s) · ${report.steps} steps simulated.`;
+    const summary = t('Validation: {0} error(s), {1} warning(s) · {2} steps simulated.', report.errors, report.warnings, report.steps);
     if (report.errors > 0) vscode.window.showErrorMessage(summary);
     else if (report.warnings > 0) vscode.window.showWarningMessage(summary);
     else vscode.window.showInformationMessage(summary);
@@ -396,52 +424,52 @@ export class Controller implements vscode.Disposable {
   async generateCheckpoints(): Promise<void> {
     const folder = await this.pickFolder(true);
     if (!folder) {
-      vscode.window.showErrorMessage(`No ${this.configFile()} found in this workspace.`);
+      vscode.window.showErrorMessage(t('No {0} found in this workspace.', this.configFile()));
       return;
     }
     const root = folder.uri.fsPath;
     const { project, diagnostics } = await loadProject(root, { configFile: this.configFile() });
     let capture = false;
     if (project && project.initial.source !== 'initialDirectory') {
-      const options = project.initial.source === 'snapshot' ? ['Keep Recorded Initial State', 'Re-capture from Working Directory'] : ['Capture Working Directory'];
+      const options = project.initial.source === 'snapshot' ? [t('Keep Recorded Initial State'), t('Re-capture from Working Directory')] : [t('Capture Working Directory')];
       const choice = await vscode.window.showInformationMessage(
         project.initial.source === 'snapshot'
-          ? 'An initial checkpoint already exists. Keep it, or record the current working directory as the new starting state?'
-          : 'Record the current content of the declared files as the initial checkpoint? Make sure they are in their starting state.',
+          ? t('An initial checkpoint already exists. Keep it, or record the current working directory as the new starting state?')
+          : t('Record the current content of the declared files as the initial checkpoint? Make sure they are in their starting state.'),
         { modal: true },
         ...options
       );
       if (!choice) return;
-      capture = choice !== 'Keep Recorded Initial State';
+      capture = choice !== t('Keep Recorded Initial State');
     } else if (!project) {
-      this.logDiagnostics('Generate Checkpoints', diagnostics);
-      vscode.window.showErrorMessage('Fix the presentation errors first (see Output › Better Live Coding).');
+      this.logDiagnostics(t('Generate Checkpoints'), diagnostics);
+      vscode.window.showErrorMessage(t('Fix the presentation errors first (see Output › Better Live Coding).'));
       this.output.show(true);
       return;
     }
     const result = await generateCheckpointFiles(root, { capture, configFile: this.configFile() });
-    this.logDiagnostics('Generate Checkpoints', result.diagnostics);
+    this.logDiagnostics(t('Generate Checkpoints'), result.diagnostics);
     if (!result.ok) {
-      vscode.window.showErrorMessage('Checkpoints could not be generated; see Output › Better Live Coding.');
+      vscode.window.showErrorMessage(t('Checkpoints could not be generated; see Output › Better Live Coding.'));
       this.output.show(true);
       return;
     }
-    vscode.window.showInformationMessage(`Generated ${result.checkpoints} checkpoints (${result.written.join(', ')}).`);
+    vscode.window.showInformationMessage(t('Generated {0} checkpoints ({1}).', result.checkpoints, result.written.join(', ')));
   }
 
   async generateCandidates(): Promise<void> {
     const folder = await this.pickFolder(false);
     if (!folder) return;
     const pick = async (title: string) =>
-      (await vscode.window.showOpenDialog({ canSelectFolders: true, canSelectFiles: false, defaultUri: folder.uri, title, openLabel: 'Select' }))?.[0];
-    const start = await pick('Select the START directory');
+      (await vscode.window.showOpenDialog({ canSelectFolders: true, canSelectFiles: false, defaultUri: folder.uri, title, openLabel: t('Select') }))?.[0];
+    const start = await pick(t('Select the START directory'));
     if (!start) return;
-    const end = await pick('Select the END directory');
+    const end = await pick(t('Select the END directory'));
     if (!end) return;
     const root = folder.uri.fsPath;
     for (const target of [start, end]) {
       if (!isInside(root, target.fsPath)) {
-        vscode.window.showErrorMessage('Both directories must be inside the workspace folder.');
+        vscode.window.showErrorMessage(t('Both directories must be inside the workspace folder.'));
         return;
       }
     }
@@ -449,9 +477,7 @@ export class Controller implements vscode.Disposable {
     const report = await generateCandidateFile(root, path.relative(root, start.fsPath), path.relative(root, end.fsPath), output);
     await vscode.window.showTextDocument(vscode.Uri.file(path.join(root, output)), { preview: false });
     vscode.window.showInformationMessage(
-      `${report.groups.length} candidate groups written. They are a draft: decide the semantic steps and teaching order yourself.${
-        report.skipped ? ` Skipped ${report.skipped.length} binary or non-UTF-8 file(s).` : ''
-      }`
+      t('{0} candidate groups written. They are a draft: decide the semantic steps and teaching order yourself.{1}', report.groups.length, report.skipped ? t(' Skipped {0} binary or non-UTF-8 file(s).', report.skipped.length) : '')
     );
   }
 
@@ -463,7 +489,7 @@ export class Controller implements vscode.Disposable {
     if (!file || !this.session.checkpoints.files.includes(file)) return;
     if (this.host.suppressor.isOwnChange(file, event.document.version)) return;
     this.session.noteExternalChange(file);
-    this.updateStatus(`External edit in ${file} · checkpoint will be checked`);
+    this.updateStatus(t('External edit in {0} · checkpoint will be checked', file));
     this.output.appendLine(`External edit detected in ${file}.`);
   }
 
@@ -476,13 +502,13 @@ export class Controller implements vscode.Disposable {
     if (!this.active || !this.session) return;
     const steps = this.session.steps;
     const position = statusText(steps, this.session.machine.completedSteps);
-    if (detail) this.statusItem.text = `$(record) ${position} · ${detail}`;
-    else if (!this.session.nextStep) this.statusItem.text = '$(pass-filled) Live Coding · Complete';
-    else this.statusItem.text = `$(debug-step-over) ${position} · Enter`;
+    if (detail) this.statusItem.text = t('$(record) {0} · {1}', position, detail);
+    else if (!this.session.nextStep) this.statusItem.text = t('$(pass-filled) Live Coding · Complete');
+    else this.statusItem.text = t('$(debug-step-over) {0} · Enter', position);
     const next = this.session.nextStep;
     this.statusItem.tooltip = next
-      ? `Next: ${next.chapter.title} › ${next.step.title}\n${next.step.objective ?? ''}\nEnter runs the next step while an editor is focused.`
-      : 'All steps complete.';
+      ? t('Next: {0} › {1}\n{2}\nEnter runs the next step while an editor is focused.', next.chapter.title, next.step.title, next.step.objective ?? '')
+      : t('All steps complete.');
     this.statusItem.show();
   }
 
@@ -508,9 +534,9 @@ export class Controller implements vscode.Disposable {
 
   private checkpointLabel(index: number): string {
     const steps = this.project?.checkpoints?.steps ?? [];
-    if (index === 0) return 'Checkpoint 0 · initial state';
+    if (index === 0) return t('Checkpoint 0 · initial state');
     const step = steps[index - 1];
-    return step ? `Checkpoint ${index} · after "${step.step.title}"` : `Checkpoint ${index}`;
+    return step ? t('Checkpoint {0} · after "{1}"', index, step.step.title) : t('Checkpoint {0}', index);
   }
 
   private pacing(): PacingSettings {
@@ -548,7 +574,7 @@ export class Controller implements vscode.Disposable {
       if (!requireConfig || (await exists(path.join(folder.uri.fsPath, this.configFile())))) candidates.push(folder);
     }
     if (candidates.length <= 1) return candidates[0];
-    return vscode.window.showWorkspaceFolderPick({ placeHolder: 'Choose the workspace folder of the presentation' });
+    return vscode.window.showWorkspaceFolderPick({ placeHolder: t('Choose the workspace folder of the presentation') });
   }
 
   private sessionStore(root: string): SessionStore {

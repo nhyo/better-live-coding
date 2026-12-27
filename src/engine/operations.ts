@@ -7,6 +7,7 @@
 import { Operation, Step, operationLabel, operationText } from '../config/types';
 import { offsetToPosition, normalizeEol, Position, preview } from '../utilities/text';
 import { AnchorError, resolveAnchor } from './anchors';
+import { t } from '../utilities/l10n';
 
 /** Declared file contents (LF-normalized). `null` means the file does not exist. */
 export type FileSet = Record<string, string | null>;
@@ -48,26 +49,26 @@ export function planOperation(files: FileSet, operation: Operation, index = 0): 
 
   if (operation.type === 'createFile') {
     if (current !== null && current !== undefined) {
-      throw new OperationError(`Cannot create ${file} for ${label}: the file already exists.`, file, 'Remove the createFile operation or delete the file in an earlier step.');
+      throw new OperationError(t('Cannot create {0} for {1}: the file already exists.', file, label), file, t('Remove the createFile operation or delete the file in an earlier step.'));
     }
     return finish({ kind: 'createFile' as const, file, insertText: text, after: text }, operation, label);
   }
 
   if (current === null || current === undefined) {
-    throw new OperationError(`File ${file} does not exist when ${label} runs.`, file, 'Create it in an earlier step, or check the working directory and the initial checkpoint.');
+    throw new OperationError(t('File {0} does not exist when {1} runs.', file, label), file, t('Create it in an earlier step, or check the working directory and the initial checkpoint.'));
   }
 
   if (operation.expectBefore !== undefined && !current.includes(normalizeEol(operation.expectBefore))) {
     throw new OperationError(
-      `Expected text is missing before ${label}: "${preview(operation.expectBefore)}".`,
+      t('Expected text is missing before {0}: "{1}".', label, preview(operation.expectBefore)),
       file,
-      'The file is not in the state this step expects. Restore the step checkpoint.'
+      t('The file is not in the state this step expects. Restore the step checkpoint.')
     );
   }
 
   const range = () => {
     try {
-      return resolveAnchor(current, operation.anchor!, `${label} in ${file}`);
+      return resolveAnchor(current, operation.anchor!, t('{0} in {1}', label, file));
     } catch (error) {
       if (error instanceof AnchorError) throw new OperationError(error.message, file, error.hint);
       throw error;
@@ -122,16 +123,16 @@ export function planOperation(files: FileSet, operation: Operation, index = 0): 
       );
     }
     default:
-      throw new OperationError(`Unsupported operation type ${(operation as Operation).type}.`, file);
+      throw new OperationError(t('Unsupported operation type {0}.', (operation as Operation).type), file);
   }
 }
 
 function finish<T extends { after: string; file: string }>(plan: T, operation: Operation, label: string): T {
   if (operation.expectAfter !== undefined && !plan.after.includes(normalizeEol(operation.expectAfter))) {
     throw new OperationError(
-      `Expected text is missing after ${label}: "${preview(operation.expectAfter)}".`,
+      t('Expected text is missing after {0}: "{1}".', label, preview(operation.expectAfter)),
       plan.file,
-      'Check the operation text or the expectAfter value.'
+      t('Check the operation text or the expectAfter value.')
     );
   }
   return plan;
@@ -174,7 +175,7 @@ export function applyStep(files: FileSet, step: Step): FileSet {
       next = applyOperation(next, operation, index);
     } catch (error) {
       const failure = error as OperationError;
-      throw new StepError(`Step "${step.id}" operation ${index + 1}: ${failure.message}`, step.id, index, failure.file, failure.hint);
+      throw new StepError(t('Step "{0}" operation {1}: {2}', step.id, index + 1, failure.message), step.id, index, failure.file, failure.hint);
     }
   });
   return next;

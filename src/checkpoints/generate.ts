@@ -13,6 +13,7 @@ import { generateCandidates, CandidateReport } from '../presentation/candidates'
 import { FileSet } from '../engine/operations';
 import { decodeText, normalizeEol } from '../utilities/text';
 import { Diagnostic } from '../config/types';
+import { t } from '../utilities/l10n';
 
 export interface GenerateResult {
   ok: boolean;
@@ -64,7 +65,7 @@ export async function generateCandidateFile(root: string, start: string, end: st
   const startBase = path.resolve(root, start);
   const endBase = path.resolve(root, end);
   for (const base of [startBase, endBase]) {
-    if (!isInside(path.resolve(root), base)) throw new Error(`${base} is outside the workspace folder.`);
+    if (!isInside(path.resolve(root), base)) throw new Error(t('{0} is outside the workspace folder.', base));
   }
   const before = await readDirectoryFileSet(startBase);
   const after = await readDirectoryFileSet(endBase);

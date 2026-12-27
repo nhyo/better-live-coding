@@ -22,6 +22,7 @@ import {
 import { exists, readDeclared } from '../checkpoints/fileStore';
 import { FileSet } from '../engine/operations';
 import { Eol, normalizeEol } from '../utilities/text';
+import { t } from '../utilities/l10n';
 
 export const CHECKPOINT_DIRECTORY = `${CONFIG_DIRECTORY}/checkpoints`;
 export const INITIAL_SNAPSHOT = `${CHECKPOINT_DIRECTORY}/initial.json`;
@@ -52,8 +53,8 @@ export async function loadProject(root: string, options: { configFile?: string }
   } catch {
     diagnostics.push({
       severity: 'error',
-      message: `No presentation found at ${options.configFile ?? CONFIG_FILE}.`,
-      hint: 'Run "Better Live Coding: Initialize Presentation" to create one.'
+      message: t('No presentation found at {0}.', options.configFile ?? CONFIG_FILE),
+      hint: t('Run "Better Live Coding: Initialize Presentation" to create one.')
     });
     return { diagnostics };
   }
@@ -69,15 +70,15 @@ export async function loadProject(root: string, options: { configFile?: string }
     if (!workspace.initialDirectory) {
       diagnostics.push({
         severity: 'error',
-        message: `Working directory "${workspace.workingDirectory}" does not exist.`,
-        hint: 'Create it (for example by copying your starter project) or fix workspace.workingDirectory.'
+        message: t('Working directory "{0}" does not exist.', workspace.workingDirectory),
+        hint: t('Create it (for example by copying your starter project) or fix workspace.workingDirectory.')
       });
       return { diagnostics };
     }
     diagnostics.push({
       severity: 'warning',
-      message: `Working directory "${workspace.workingDirectory}" does not exist yet.`,
-      hint: `Start Presentation Mode offers to create it from "${workspace.initialDirectory}".`
+      message: t('Working directory "{0}" does not exist yet.', workspace.workingDirectory),
+      hint: t('Start Presentation Mode offers to create it from "{0}".', workspace.initialDirectory)
     });
   }
 
@@ -86,7 +87,7 @@ export async function loadProject(root: string, options: { configFile?: string }
   for (const file of files) {
     const fromRoot = workingRelative ? `${workingRelative}/${file}` : file;
     if (fromRoot === CONFIG_DIRECTORY || fromRoot.startsWith(`${CONFIG_DIRECTORY}/`)) {
-      diagnostics.push({ severity: 'error', message: `Presentation files may not live inside ${CONFIG_DIRECTORY}: ${file}.`, file });
+      diagnostics.push({ severity: 'error', message: t('Presentation files may not live inside {0}: {1}.', CONFIG_DIRECTORY, file), file });
     }
   }
   if (diagnostics.some((item) => item.severity === 'error')) return { diagnostics };
@@ -95,7 +96,7 @@ export async function loadProject(root: string, options: { configFile?: string }
   if (workspace.initialDirectory) {
     const base = path.resolve(root, workspace.initialDirectory);
     if (!(await exists(base))) {
-      diagnostics.push({ severity: 'error', message: `Initial directory "${workspace.initialDirectory}" does not exist.` });
+      diagnostics.push({ severity: 'error', message: t('Initial directory "{0}" does not exist.', workspace.initialDirectory) });
       return { diagnostics };
     }
     initial = { ...fromRaw(await readDeclared(base, files), files), source: 'initialDirectory' };
@@ -104,15 +105,15 @@ export async function loadProject(root: string, options: { configFile?: string }
     try {
       snapshot = JSON.parse(await fs.readFile(path.join(root, INITIAL_SNAPSHOT), 'utf8'));
     } catch (error) {
-      diagnostics.push({ severity: 'error', message: `${INITIAL_SNAPSHOT} is not valid JSON: ${(error as Error).message}` });
+      diagnostics.push({ severity: 'error', message: t('{0} is not valid JSON: {1}', INITIAL_SNAPSHOT, (error as Error).message) });
       return { diagnostics };
     }
     const missing = files.filter((file) => !(file in (snapshot.files ?? {})));
     if (missing.length > 0) {
       diagnostics.push({
         severity: 'error',
-        message: `The initial checkpoint does not cover ${missing.join(', ')}.`,
-        hint: 'Restore the working directory to its starting state and run "Better Live Coding: Generate Checkpoints".'
+        message: t('The initial checkpoint does not cover {0}.', missing.join(', ')),
+        hint: t('Restore the working directory to its starting state and run "Better Live Coding: Generate Checkpoints".')
       });
       return { diagnostics };
     }
@@ -121,8 +122,8 @@ export async function loadProject(root: string, options: { configFile?: string }
     initial = { ...fromRaw(await readDeclared(workingDirectory, files), files), source: 'workingDirectory' };
     diagnostics.push({
       severity: 'warning',
-      message: 'No initial checkpoint recorded; the current working directory is treated as the starting state.',
-      hint: 'Run "Better Live Coding: Generate Checkpoints" while the files are in their starting state, or set workspace.initialDirectory.'
+      message: t('No initial checkpoint recorded; the current working directory is treated as the starting state.'),
+      hint: t('Run "Better Live Coding: Generate Checkpoints" while the files are in their starting state, or set workspace.initialDirectory.')
     });
   }
 
@@ -182,10 +183,10 @@ export async function validateProject(root: string, options: { configFile?: stri
     if (changing.length === 0) {
       diagnostics.push({
         severity: 'warning',
-        message: `Step "${flat.step.id}" does not change any file.`,
+        message: t('Step "{0}" does not change any file.', flat.step.id),
         chapterId: flat.chapter.id,
         stepId: flat.step.id,
-        hint: 'Merge it with the step it introduces so each Enter produces a meaningful unit.'
+        hint: t('Merge it with the step it introduces so each Enter produces a meaningful unit.')
       });
     }
   }
@@ -196,7 +197,7 @@ export async function validateProject(root: string, options: { configFile?: stri
   if (finalDirectory) {
     const base = path.resolve(root, finalDirectory);
     if (!(await exists(base))) {
-      diagnostics.push({ severity: 'error', message: `Final directory "${finalDirectory}" does not exist.` });
+      diagnostics.push({ severity: 'error', message: t('Final directory "{0}" does not exist.', finalDirectory) });
     } else {
       const expected = await readDeclared(base, checkpoints.files);
       const last = checkpoints.states[checkpoints.states.length - 1];
@@ -208,9 +209,9 @@ export async function validateProject(root: string, options: { configFile?: stri
           finalVerified = false;
           diagnostics.push({
             severity: 'error',
-            message: `Final state of ${file} differs from ${finalDirectory}: ${describeDifference(got, want)}.`,
+            message: t('Final state of {0} differs from {1}: {2}.', file, finalDirectory, describeDifference(got, want)),
             file,
-            hint: 'Adjust the last steps that edit this file, or update the final directory.'
+            hint: t('Adjust the last steps that edit this file, or update the final directory.')
           });
         }
       }
@@ -225,12 +226,12 @@ export async function validateProject(root: string, options: { configFile?: stri
       if (manifest.presentationHash !== hashPresentation(presentation)) {
         diagnostics.push({
           severity: 'warning',
-          message: 'Stored checkpoint manifest was generated for a different version of presentation.json.',
-          hint: 'Run "Better Live Coding: Generate Checkpoints" again.'
+          message: t('Stored checkpoint manifest was generated for a different version of presentation.json.'),
+          hint: t('Run "Better Live Coding: Generate Checkpoints" again.')
         });
       }
     } catch {
-      diagnostics.push({ severity: 'warning', message: `${MANIFEST} could not be read; regenerate checkpoints.` });
+      diagnostics.push({ severity: 'warning', message: t('{0} could not be read; regenerate checkpoints.', MANIFEST) });
     }
   }
 
@@ -242,29 +243,29 @@ export async function validateProject(root: string, options: { configFile?: stri
   if (currentCheckpoint === -1) {
     diagnostics.push({
       severity: 'warning',
-      message: 'The working directory does not match any checkpoint right now.',
-      hint: 'Start Presentation Mode offers to restore a checkpoint; only declared files are written.'
+      message: t('The working directory does not match any checkpoint right now.'),
+      hint: t('Start Presentation Mode offers to restore a checkpoint; only declared files are written.')
     });
   }
   return report({ currentCheckpoint, finalVerified });
 }
 
 function describeDifference(got: string | null, want: string | null): string {
-  if (got === null) return 'the presentation never creates it';
-  if (want === null) return 'the file does not exist in the final directory';
+  if (got === null) return t('the presentation never creates it');
+  if (want === null) return t('the file does not exist in the final directory');
   const a = got.split('\n');
   const b = want.split('\n');
   for (let line = 0; line < Math.max(a.length, b.length); line += 1) {
     if (a[line] !== b[line]) {
-      return `first difference at line ${line + 1} (generated "${(a[line] ?? '<end of file>').trim().slice(0, 50)}", expected "${(b[line] ?? '<end of file>').trim().slice(0, 50)}")`;
+      return t('first difference at line {0} (generated "{1}", expected "{2}")', line + 1, (a[line] ?? t('<end of file>')).trim().slice(0, 50), (b[line] ?? t('<end of file>')).trim().slice(0, 50));
     }
   }
-  return 'content differs';
+  return t('content differs');
 }
 
 export function formatDiagnostic(item: Diagnostic): string {
-  const where = [item.chapterId && `chapter ${item.chapterId}`, item.stepId && `step ${item.stepId}`, item.file && `file ${item.file}`, item.location]
+  const where = [item.chapterId && t('chapter {0}', item.chapterId), item.stepId && t('step {0}', item.stepId), item.file && t('file {0}', item.file), item.location]
     .filter(Boolean)
     .join(' · ');
-  return `${item.severity.toUpperCase()}${where ? ` [${where}]` : ''}: ${item.message}${item.hint ? `\n    → ${item.hint}` : ''}`;
+  return `${item.severity === 'error' ? t('ERROR') : t('WARNING')}${where ? ` [${where}]` : ''}: ${item.message}${item.hint ? `\n    → ${item.hint}` : ''}`;
 }

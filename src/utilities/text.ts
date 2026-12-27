@@ -7,6 +7,8 @@
  * normalized text as an offset into a CRLF document.
  */
 
+import { t } from './l10n';
+
 export type Eol = 'lf' | 'crlf';
 
 export interface Position {
@@ -62,7 +64,7 @@ export function applyEol(normalized: string, eol: Eol): string {
 /** Converts an offset in LF-normalized text to a line/character position. */
 export function offsetToPosition(normalized: string, offset: number): Position {
   if (offset < 0 || offset > normalized.length) {
-    throw new RangeError(`Offset ${offset} is outside the document (length ${normalized.length}).`);
+    throw new RangeError(t('Offset {0} is outside the document (length {1}).', offset, normalized.length));
   }
   let line = 0;
   let lineStart = 0;
@@ -76,13 +78,13 @@ export function offsetToPosition(normalized: string, offset: number): Position {
 /** Converts a line/character position to an offset in LF-normalized text. */
 export function positionToOffset(normalized: string, position: Position): number {
   if (position.line < 0 || position.character < 0) {
-    throw new RangeError(`Invalid position ${position.line}:${position.character}.`);
+    throw new RangeError(t('Invalid position {0}:{1}.', position.line, position.character));
   }
   let offset = 0;
   for (let line = 0; line < position.line; line += 1) {
     const next = normalized.indexOf('\n', offset);
     if (next === -1) {
-      throw new RangeError(`Line ${position.line + 1} does not exist (document has ${line + 1} lines).`);
+      throw new RangeError(t('Line {0} does not exist (document has {1} lines).', position.line + 1, line + 1));
     }
     offset = next + 1;
   }
@@ -90,7 +92,7 @@ export function positionToOffset(normalized: string, position: Position): number
   const lineLength = (lineEnd === -1 ? normalized.length : lineEnd) - offset;
   if (position.character > lineLength) {
     throw new RangeError(
-      `Column ${position.character + 1} is beyond the end of line ${position.line + 1} (length ${lineLength}).`
+      t('Column {0} is beyond the end of line {1} (length {2}).', position.character + 1, position.line + 1, lineLength)
     );
   }
   return offset + position.character;

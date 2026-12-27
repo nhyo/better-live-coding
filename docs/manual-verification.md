@@ -18,4 +18,6 @@ a person before presenting:
       files.
 - [ ] Recording: the title prompts, *Finish Recording* › *Play from the Beginning* and the discard confirmation work;
       after *Reload Window* the status bar and the Recording panel show the recording again.
+- [ ] With the Chinese language pack installed, commands, panels and prompts are Chinese; the play buttons appear in the
+      Recording panel after finishing.
 - [ ] `Ctrl+Alt+P/S/R/Q` do not collide with your other keybindings.

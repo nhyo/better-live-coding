@@ -14,3 +14,6 @@
 !LICENSE
 !SECURITY.md
 !package.json
+!package.nls.json
+!package.nls.zh-cn.json
+!l10n/**
