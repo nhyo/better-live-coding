@@ -11,6 +11,7 @@
   "command.showRecordedChange": "Show Recorded Change",
   "command.start": "Start Presentation Mode",
   "command.editSteps": "Edit Steps",
+  "command.exportHandout": "Export Handout",
   "command.startPractice": "Start Practice Mode",
   "command.practiceHint": "Practice: Show a Hint",
   "command.practiceCompare": "Practice: Compare with the Solution",
@@ -44,6 +45,6 @@
   "setting.thinkingPauseMs": "Pause after revealing the edit location, while the status bar shows `Thinking · …`.",
   "setting.suggestionVisibleMs": "How long IntelliSense / parameter hints stay visible before typing continues.",
   "setting.editorEffects": "Trigger IntelliSense after `identifier.` and parameter hints after `identifier(` while typing. Candidates are only shown, never accepted.",
-  "welcome.play": "This folder has a presentation. Play it with Enter, step by step, or [edit its steps](command:betterLiveCoding.editSteps).\n[$(debug-restart) Play from the Beginning](command:betterLiveCoding.restartAll)\n[$(play) Continue from the Current State](command:betterLiveCoding.start)\nLearn by writing it yourself; every step is checked.\n[$(mortar-board) Practice](command:betterLiveCoding.startPractice)",
+  "welcome.play": "This folder has a presentation. Play it with Enter, step by step, [edit its steps](command:betterLiveCoding.editSteps) or [export a handout](command:betterLiveCoding.exportHandout).\n[$(debug-restart) Play from the Beginning](command:betterLiveCoding.restartAll)\n[$(play) Continue from the Current State](command:betterLiveCoding.start)\nLearn by writing it yourself; every step is checked.\n[$(mortar-board) Practice](command:betterLiveCoding.startPractice)",
   "welcome.record": "Create a presentation by writing the code once. Mark each finished step; typos and detours are not recorded.\n[Start Recording](command:betterLiveCoding.startRecording)\nAlready have the code in Git? Turn commits into steps.\n[$(git-commit) Create from Git Commits](command:betterLiveCoding.importCommits)"
 }

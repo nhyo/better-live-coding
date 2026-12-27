@@ -1,13 +1,14 @@
 import * as vscode from 'vscode';
 import { Controller } from './controller';
 import { GitImporter } from './gitImporter';
+import { HandoutExporter } from './handoutExporter';
 import { PreviewViewProvider } from './previewView';
 import { Recorder } from './recorder';
 import { RecordingView } from './recordingView';
 import { StepEditor } from './stepEditor';
 import { setTranslator } from '../utilities/l10n';
 
-export function activate(context: vscode.ExtensionContext): { controller: Controller; recorder: Recorder; recordingView: RecordingView; gitImporter: GitImporter; stepEditor: StepEditor } {
+export function activate(context: vscode.ExtensionContext): { controller: Controller; recorder: Recorder; recordingView: RecordingView; gitImporter: GitImporter; stepEditor: StepEditor; handoutExporter: HandoutExporter } {
   setTranslator((message, ...values) => vscode.l10n.t(message, ...values));
   const preview = new PreviewViewProvider();
   const controller = new Controller(context, preview);
@@ -15,6 +16,7 @@ export function activate(context: vscode.ExtensionContext): { controller: Contro
   const recordingView = new RecordingView(recorder);
   const gitImporter = new GitImporter(controller, recorder);
   const stepEditor = new StepEditor(controller);
+  const handoutExporter = new HandoutExporter(controller);
   controller.recorder = recorder;
   context.subscriptions.push(controller, recorder, recordingView, vscode.window.registerWebviewViewProvider(PreviewViewProvider.viewId, preview));
 
@@ -30,6 +32,7 @@ export function activate(context: vscode.ExtensionContext): { controller: Contro
     'betterLiveCoding.showRecordedChange': (node) => recordingView.showChange(node),
     'betterLiveCoding.start': () => controller.start(),
     'betterLiveCoding.editSteps': () => stepEditor.run(),
+    'betterLiveCoding.exportHandout': () => handoutExporter.run(),
     'betterLiveCoding.startPractice': () => controller.startPractice(),
     'betterLiveCoding.practiceHint': () => controller.practiceHint(),
     'betterLiveCoding.practiceCompare': () => controller.practiceCompare(),
@@ -58,7 +61,7 @@ export function activate(context: vscode.ExtensionContext): { controller: Contro
     );
   }
   void recorder.resume();
-  return { controller, recorder, recordingView, gitImporter, stepEditor };
+  return { controller, recorder, recordingView, gitImporter, stepEditor, handoutExporter };
 }
 
 export function deactivate(): void {

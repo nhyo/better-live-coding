@@ -109,7 +109,14 @@ Recorded and imported steps only have a title. Run **Better Live Coding: Edit St
 - start a new chapter at a step, rename a chapter or join it with the previous one.
 
 These changes never alter the presented code. They do count as a new version of the presentation: progress saved in the
-middle of a presentation or practice session starts over.
+middle of a presentation or practice session starts over. *Undo the last edit* in the list takes back edits made since the
+window was opened.
+
+## Export a handout
+
+Run **Better Live Coding: Export Handout** (also in the Recording panel) to save the presentation as a Markdown file that
+learners can keep. It contains the starting files, every step with its objective and code changes, and the finished files.
+Nothing is uploaded. The handout is not updated when the presentation changes; export it again.
 
 ## Quick start by hand (3 minutes)
 
@@ -257,6 +264,7 @@ Disable with `betterLiveCoding.editorEffects: false` or `"effects": { "auto": fa
 | Better Live Coding: Generate Checkpoints | |
 | Better Live Coding: Generate Candidate Operations from Two Directories | |
 | Better Live Coding: Edit Steps | |
+| Better Live Coding: Export Handout | |
 | Better Live Coding: Start Practice Mode | |
 | Better Live Coding: Practice: Show a Hint | `Ctrl+Alt+H` / `Cmd+Alt+H` (while practicing) |
 | Better Live Coding: Practice: Compare with the Solution | |

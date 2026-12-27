@@ -27,6 +27,12 @@ export type StepEdit =
   /** Joins the chapter that starts with this step with the chapter before it. */
   | { kind: 'joinChapter'; step: number };
 
+/** Text of the presentation file around an edit. */
+export interface FileChange {
+  before: string;
+  after: string;
+}
+
 export interface StepPosition {
   chapter: number;
   step: number;
@@ -100,7 +106,7 @@ function mergeSteps(first: Step, second: Step): Step {
 }
 
 /** Applies an edit to the presentation file and refreshes its checkpoint manifest. */
-export async function editPresentationFile(root: string, edit: StepEdit, configFile = CONFIG_FILE): Promise<Presentation> {
+export async function editPresentationFile(root: string, edit: StepEdit, configFile = CONFIG_FILE): Promise<FileChange> {
   const target = path.resolve(root, configFile);
   if (!isInside(path.resolve(root), target)) throw new Error(t('{0} is outside the workspace folder.', configFile));
   const source = await fs.readFile(target, 'utf8');
@@ -119,9 +125,21 @@ export async function editPresentationFile(root: string, edit: StepEdit, configF
   }
 
   const indent = /^[ \t]+(?=")/m.exec(source)?.[0] ?? '  ';
-  const text = `${source.startsWith('\uFEFF') ? '\uFEFF' : ''}${JSON.stringify(edited, null, indent)}\n`;
-  await fs.writeFile(`${target}.tmp`, source.includes('\r\n') ? text.replace(/\n/g, '\r\n') : text, 'utf8');
+  const json = `${source.startsWith('\uFEFF') ? '\uFEFF' : ''}${JSON.stringify(edited, null, indent)}\n`;
+  const text = source.includes('\r\n') ? json.replace(/\n/g, '\r\n') : json;
+  await write(root, target, text, configFile);
+  return { before: source, after: text };
+}
+
+/** Takes back an edit, unless the file was changed since. */
+export async function undoPresentationEdit(root: string, change: FileChange, configFile = CONFIG_FILE): Promise<void> {
+  const target = path.resolve(root, configFile);
+  if ((await fs.readFile(target, 'utf8')) !== change.after) throw new Error(t('{0} was changed in the meantime, so the last edit cannot be undone.', configFile));
+  await write(root, target, change.before, configFile);
+}
+
+async function write(root: string, target: string, text: string, configFile: string): Promise<void> {
+  await fs.writeFile(`${target}.tmp`, text, 'utf8');
   await fs.rename(`${target}.tmp`, target);
   if (await exists(path.join(root, MANIFEST))) await generateCheckpointFiles(root, { configFile });
-  return edited;
 }

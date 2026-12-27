@@ -5,7 +5,8 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 
 interface Api {
-  stepEditor: { apply(root: string, edit: object): Promise<void> };
+  stepEditor: { apply(root: string, edit: object): Promise<void>; undo(root: string): Promise<void> };
+  handoutExporter: { create(root: string): Promise<string> };
   controller: {
     presenting: boolean;
     practice: { hint: number; files: { file: string; kind: string }[] };
@@ -15,7 +16,7 @@ interface Api {
 
 export async function run(): Promise<void> {
   const log = (message: string) => console.log(`  [practice] ${message}`);
-  const { controller, stepEditor } = (await vscode.extensions.getExtension('better-live-coding.better-live-coding')!.activate()) as Api;
+  const { controller, stepEditor, handoutExporter } = (await vscode.extensions.getExtension('better-live-coding.better-live-coding')!.activate()) as Api;
   const root = vscode.workspace.workspaceFolders![0].uri.fsPath;
   const app = path.join(root, 'app.ts');
   const command = (name: string) => vscode.commands.executeCommand(`betterLiveCoding.${name}`);
@@ -26,6 +27,10 @@ export async function run(): Promise<void> {
   };
 
   await stepEditor.apply(root, { kind: 'objective', step: 0, objective: 'Declare second' });
+  await stepEditor.apply(root, { kind: 'merge', step: 0 });
+  await stepEditor.undo(root);
+  assert.match(await handoutExporter.create(root), /### 1\. .+\n\nDeclare second\n/);
+  log('✓ a joined step was restored, and the handout contains the description');
   await command('startPractice');
   assert.equal(controller.session!.steps[0].step.objective, 'Declare second');
   await assert.rejects(stepEditor.apply(root, { kind: 'merge', step: 0 }), /Exit/);

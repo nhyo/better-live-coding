@@ -107,6 +107,12 @@
         "icon": "$(edit)"
       },
       {
+        "command": "betterLiveCoding.exportHandout",
+        "title": "%command.exportHandout%",
+        "category": "Better Live Coding",
+        "icon": "$(markdown)"
+      },
+      {
         "command": "betterLiveCoding.startPractice",
         "title": "%command.startPractice%",
         "category": "Better Live Coding",

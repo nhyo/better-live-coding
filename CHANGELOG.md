@@ -5,6 +5,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- *Export Handout*: saves a presentation as Markdown with the description and code changes of every step.
+- *Edit Steps* can undo the edits made since the window was opened.
+
 ## [1.6.0] - 2026-12-27
 
 ### Added
