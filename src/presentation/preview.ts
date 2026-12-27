@@ -24,6 +24,13 @@ export interface PreviewState {
   improvised?: string[];
   /** Set in practice mode: what is still missing, and how much of it to reveal (0–2). */
   practice?: { hint: number; files: PracticeFile[] };
+  /** Typing time in milliseconds at the chosen speed, for the current step and from there to the end. */
+  timing?: { speed: number; step: number; remaining: number };
+}
+
+export function formatDuration(milliseconds: number): string {
+  const seconds = Math.max(1, Math.round(milliseconds / 1000));
+  return seconds < 60 ? t('{0} s', seconds) : t('{0} min {1} s', Math.floor(seconds / 60), seconds % 60);
 }
 
 export function statusText(steps: FlatStep[], completedSteps: number): string {
@@ -69,6 +76,7 @@ table{border-collapse:collapse}td{padding:1px 8px 1px 0;vertical-align:top}kbd{b
   parts.push(`<h1>${escapeHtml(presentation.title)}</h1>`);
   parts.push(`<p><span class="badge">${escapeHtml(statusText(steps, completedSteps))}</span> <span class="muted">${escapeHtml(mode)}</span></p>`);
   parts.push(`<p class="muted">${escapeHtml(state.checkpointLabel)}</p>`);
+  if (state.timing && current && !state.practice) parts.push(`<p class="muted">${escapeHtml(t('About {0} of typing left at {1}× speed', formatDuration(state.timing.remaining), state.timing.speed))}</p>`);
   if (state.improvised?.length) parts.push(`<p>✎ ${escapeHtml(t('Your edits are kept: {0}', state.improvised.join(', ')))}</p>`);
   if (state.practice && current) parts.push(...renderPractice(current, state.practice, state.running));
   else if (current) {
@@ -79,7 +87,7 @@ table{border-collapse:collapse}td{padding:1px 8px 1px 0;vertical-align:top}kbd{b
 <tr><td class="muted">${escapeHtml(t('Objective'))}</td><td>${escapeHtml(current.step.objective ?? current.chapter.objective ?? '—')}</td></tr>
 <tr><td class="muted">${escapeHtml(t('Files'))}</td><td>${stepFiles(current).map((file) => `<code>${escapeHtml(file)}</code>`).join('<br>')}</td></tr>
 <tr><td class="muted">${escapeHtml(t('Operations'))}</td><td>${current.step.operations.length}</td></tr>
-<tr><td class="muted">${escapeHtml(t('Pace'))}</td><td>${escapeHtml(stepPace(current))}</td></tr>
+<tr><td class="muted">${escapeHtml(t('Pace'))}</td><td>${escapeHtml(stepPace(current))}${state.timing ? ` · ${escapeHtml(formatDuration(state.timing.step))}` : ''}</td></tr>
 </table>`);
     parts.push(`<h2>${escapeHtml(t('Afterwards'))}</h2><p>${next ? `${escapeHtml(next.chapter.title)} · ${escapeHtml(next.step.title)}` : `<span class="muted">${escapeHtml(t('Final step'))}</span>`}</p>`);
   } else {
@@ -108,6 +116,8 @@ table{border-collapse:collapse}td{padding:1px 8px 1px 0;vertical-align:top}kbd{b
 <tr><td><kbd>Ctrl/Cmd+Alt+P</kbd></td><td>${escapeHtml(t('Pause or resume'))}</td></tr>
 <tr><td><kbd>Ctrl/Cmd+Alt+S</kbd></td><td>${escapeHtml(t('Skip current animation'))}</td></tr>
 <tr><td><kbd>Ctrl/Cmd+Alt+R</kbd></td><td>${escapeHtml(t('Restart current step'))}</td></tr>
+<tr><td><kbd>Ctrl/Cmd+Alt+.</kbd></td><td>${escapeHtml(t('Play faster'))}</td></tr>
+<tr><td><kbd>Ctrl/Cmd+Alt+,</kbd></td><td>${escapeHtml(t('Play slower'))}</td></tr>
 <tr><td><kbd>Ctrl/Cmd+Alt+Q</kbd></td><td>${escapeHtml(t('Exit presentation mode'))}</td></tr>
 </table></body></html>`);
   return parts.join('\n');

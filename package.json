@@ -147,6 +147,22 @@
         "category": "Better Live Coding"
       },
       {
+        "command": "betterLiveCoding.setSpeed",
+        "title": "%command.setSpeed%",
+        "category": "Better Live Coding",
+        "icon": "$(dashboard)"
+      },
+      {
+        "command": "betterLiveCoding.faster",
+        "title": "%command.faster%",
+        "category": "Better Live Coding"
+      },
+      {
+        "command": "betterLiveCoding.slower",
+        "title": "%command.slower%",
+        "category": "Better Live Coding"
+      },
+      {
         "command": "betterLiveCoding.skip",
         "title": "%command.skip%",
         "category": "Better Live Coding"
@@ -243,6 +259,18 @@
         "key": "ctrl+alt+n",
         "mac": "cmd+alt+n",
         "when": "betterLiveCoding.recording && !betterLiveCoding.presentationMode && !betterLiveCoding.practiceMode"
+      },
+      {
+        "command": "betterLiveCoding.faster",
+        "key": "ctrl+alt+.",
+        "mac": "cmd+alt+.",
+        "when": "betterLiveCoding.presentationMode || betterLiveCoding.practiceMode && betterLiveCoding.running"
+      },
+      {
+        "command": "betterLiveCoding.slower",
+        "key": "ctrl+alt+,",
+        "mac": "cmd+alt+,",
+        "when": "betterLiveCoding.presentationMode || betterLiveCoding.practiceMode && betterLiveCoding.running"
       }
     ],
     "viewsContainers": {
@@ -483,6 +511,11 @@
           "command": "betterLiveCoding.discardRecording",
           "when": "view == betterLiveCoding.recordingView && betterLiveCoding.recording",
           "group": "1_discard@1"
+        },
+        {
+          "command": "betterLiveCoding.setSpeed",
+          "when": "view == betterLiveCoding.preview && betterLiveCoding.presentationAvailable",
+          "group": "navigation@1"
         }
       ],
       "view/item/context": [

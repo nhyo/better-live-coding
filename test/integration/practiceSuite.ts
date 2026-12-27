@@ -9,6 +9,7 @@ interface Api {
   handoutExporter: { create(root: string): Promise<string> };
   controller: {
     presenting: boolean;
+    speed: number;
     practice: { hint: number; files: { file: string; kind: string }[] };
     session?: { steps: { step: { title: string; objective?: string } }[]; running: boolean; machine: { completedSteps: number } };
   };
@@ -77,10 +78,16 @@ export async function run(): Promise<void> {
   edit.replace(document.uri, document.lineAt(1).range, 'const second = 2;');
   await vscode.workspace.applyEdit(edit);
   await document.save();
+  await command('faster');
+  await command('faster');
+  await command('slower');
+  assert.equal(controller.speed, 1.25);
   await command('practiceSolution');
   assert.equal(done(), 3);
   assert.equal(document.getText().replace(/\r\n/g, '\n'), 'const first = 1;\nconst second = 2;\n\nconsole.log(first, second);\n');
   assert.equal(controller.session!.running, false);
   await command('exit');
-  log('✓ the extension writes a step on request');
+  for (let count = 0; count < 9; count += 1) await command('slower');
+  assert.equal(controller.speed, 0.5, 'the speed stops at the slowest one');
+  log('✓ the extension writes a step on request, at the chosen speed');
 }

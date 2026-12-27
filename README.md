@@ -233,6 +233,14 @@ end of the typed code. No deliberate typos are ever introduced. Turn it off with
 With `"pace": "auto"` (the default) imports, function definitions and endpoint definitions are slow and everything else
 is fast. Set `pace` on a step or an operation to override.
 
+### Speed and duration
+
+`Ctrl+Alt+.` plays faster and `Ctrl+Alt+,` slower (`Cmd` on macOS), from 0.5× to 3×. It works while a step is being typed and
+is remembered for the workspace. **Better Live Coding: Set Playback Speed**, also in the title of the Steps panel, lists how
+long the typing takes at each speed. The Steps panel shows the time for the current step and for the rest of the
+presentation. Your own pauses between the steps are not included. VS Code needs a few milliseconds per character, so code
+that is typed at the fast pace can take longer than shown at 3×.
+
 ## Native VS Code hints
 
 While typing, the extension calls `editor.action.triggerSuggest` after `identifier.` and
@@ -255,6 +263,9 @@ Disable with `betterLiveCoding.editorEffects: false` or `"effects": { "auto": fa
 | Better Live Coding: Start Presentation Mode | |
 | Better Live Coding: Run Next Step | `Enter` (presentation mode, editor focused) |
 | Better Live Coding: Pause or Resume | `Ctrl+Alt+P` / `Cmd+Alt+P` |
+| Better Live Coding: Set Playback Speed | |
+| Better Live Coding: Play Faster | `Ctrl+Alt+.` / `Cmd+Alt+.` |
+| Better Live Coding: Play Slower | `Ctrl+Alt+,` / `Cmd+Alt+,` |
 | Better Live Coding: Skip Current Animation | `Ctrl+Alt+S` / `Cmd+Alt+S` |
 | Better Live Coding: Restart Current Step | `Ctrl+Alt+R` / `Cmd+Alt+R` |
 | Better Live Coding: Restart from Initial Checkpoint | |

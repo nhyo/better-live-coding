@@ -411,5 +411,14 @@
   "Delete {0}.": "删除 {0}。",
   "Create {0}:": "新建 {0}：",
   "Change {0}:": "修改 {0}：",
-  "line {0}": "第 {0} 行"
+  "line {0}": "第 {0} 行",
+  "about {0} of typing in total": "打字共约 {0}",
+  "Playback Speed": "播放速度",
+  "Your own pauses between the steps are not included": "不包括你在步骤之间讲解的时间",
+  "Playback speed {0}×": "播放速度 {0}×",
+  "{0} s": "{0} 秒",
+  "{0} min {1} s": "{0} 分 {1} 秒",
+  "About {0} of typing left at {1}× speed": "按 {1}× 速度，剩余打字时间约 {0}",
+  "Play faster": "加快播放",
+  "Play slower": "放慢播放"
 }

@@ -10,10 +10,11 @@ import { CONFIG_DIRECTORY, CONFIG_FILE } from '../config/load';
 import { identifyByManifest, CheckpointManifest } from '../checkpoints/checkpoints';
 import { copyTree, exists } from '../checkpoints/fileStore';
 import { generateCandidateFile, generateCheckpointFiles } from '../checkpoints/generate';
-import { realClock } from '../engine/host';
+import { estimateSteps } from '../engine/estimate';
+import { SPEEDS, playbackClock } from '../engine/host';
 import { PacingSettings, resolvePacing } from '../engine/pacing';
 import { MANIFEST, Project, formatDiagnostic, loadProject, validateProject } from '../presentation/project';
-import { PreviewState, statusText } from '../presentation/preview';
+import { PreviewState, formatDuration, statusText } from '../presentation/preview';
 import { NextResult, PresentationSession, SavedSession, SessionStore } from '../presentation/session';
 import { CONFIG_README, STARTER_PRESENTATION } from '../presentation/template';
 import { isInside } from '../utilities/paths';
@@ -29,6 +30,7 @@ const CONTEXT_RUNNING = 'betterLiveCoding.running';
 /** Shows the play buttons of the recording panel. */
 const CONTEXT_AVAILABLE = 'betterLiveCoding.presentationAvailable';
 /** Read-only documents with the solution of the current practice step. */
+const SPEED_KEY = 'betterLiveCoding.speed';
 const SOLUTION_SCHEME = 'better-live-coding-solution';
 /** Pause in typing before a practice step is checked. */
 const PRACTICE_DELAY_MS = 300;
@@ -47,6 +49,8 @@ export class Controller implements vscode.Disposable {
   private practiceWatcher: vscode.Disposable | undefined;
   private practiceCheck: Promise<void> = Promise.resolve();
   private solutionRevision = 0;
+  /** Typing time per step of the project it was computed for. */
+  private estimates: { project: Project; steps: number[] } | undefined;
   presentationAvailable = false;
   /** Set on activation; a presentation must not rewrite files that are being recorded. */
   recorder: { readonly isRecording: boolean; resume(): Promise<void> } | undefined;
@@ -191,7 +195,7 @@ export class Controller implements vscode.Disposable {
       presentation: project.presentation,
       checkpoints: project.checkpoints,
       host: this.host,
-      clock: realClock,
+      clock: playbackClock(() => this.speed),
       settings: this.pacing(),
       store
     });
@@ -631,6 +635,48 @@ export class Controller implements vscode.Disposable {
     this.refreshPreview();
   }
 
+  /** Remembered per workspace; a change applies to the step that is being typed. */
+  get speed(): number {
+    const saved = this.context.workspaceState.get<number>(SPEED_KEY);
+    return saved !== undefined && SPEEDS.includes(saved) ? saved : 1;
+  }
+
+  async changeSpeed(direction: 1 | -1): Promise<void> {
+    const index = SPEEDS.indexOf(this.speed) + direction;
+    await this.useSpeed(SPEEDS[Math.max(0, Math.min(SPEEDS.length - 1, index))]);
+  }
+
+  async setSpeed(): Promise<void> {
+    if (!this.project && !this.active) {
+      const folder = await this.pickFolder(true);
+      if (folder) await this.reloadPreview(folder.uri.fsPath);
+    }
+    const total = this.typingTime(0);
+    const picked = await vscode.window.showQuickPick(
+      SPEEDS.map((speed) => ({
+        label: `${speed === this.speed ? '$(check) ' : ''}${speed}×`,
+        description: total === undefined ? undefined : t('about {0} of typing in total', formatDuration(total / speed)),
+        speed
+      })),
+      { title: t('Playback Speed'), placeHolder: t('Your own pauses between the steps are not included') }
+    );
+    if (picked) await this.useSpeed(picked.speed);
+  }
+
+  private async useSpeed(speed: number): Promise<void> {
+    await this.context.workspaceState.update(SPEED_KEY, speed);
+    vscode.window.setStatusBarMessage(t('Playback speed {0}×', speed), 2500);
+    this.refreshPreview();
+  }
+
+  /** Milliseconds at normal speed from a step to the end, or for that step alone. */
+  private typingTime(from: number, only = false): number | undefined {
+    const project = this.project;
+    if (!project?.checkpoints) return undefined;
+    if (this.estimates?.project !== project) this.estimates = { project, steps: estimateSteps(project.presentation, project.checkpoints, this.pacing()) };
+    return this.estimates.steps.slice(from, only ? from + 1 : undefined).reduce((sum, time) => sum + time, 0);
+  }
+
   async generateCheckpoints(): Promise<void> {
     const folder = await this.pickFolder(true);
     if (!folder) {
@@ -749,7 +795,8 @@ export class Controller implements vscode.Disposable {
       paused: !!session?.machine.paused,
       checkpointLabel: this.checkpointLabel(completed),
       improvised: this.active ? (session?.improvised ?? []) : [],
-      practice: this.active && this.practicing ? this.practice : undefined
+      practice: this.active && this.practicing ? this.practice : undefined,
+      timing: { speed: this.speed, step: (this.typingTime(completed, true) ?? 0) / this.speed, remaining: (this.typingTime(completed) ?? 0) / this.speed }
     };
     this.preview.update(state);
   }

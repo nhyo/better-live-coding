@@ -3,7 +3,7 @@
  * The VS Code controller only adds dialogs, status bar and keybindings on top.
  */
 
-import { FlatStep, Presentation } from '../config/types';
+import { FlatStep, Presentation, presentationSeed } from '../config/types';
 import {
   CheckpointSet,
   changedFiles,
@@ -126,7 +126,7 @@ export class PresentationSession {
     const scripted = this.checkpoints.states[index];
 
     const runner = new StepRunner(this.options.host, this.options.clock, this.machine, this.options.settings, {
-      seed: this.options.presentation.humanMode?.seed ?? this.options.presentation.title,
+      seed: presentationSeed(this.options.presentation),
       newFileEol: this.options.presentation.workspace?.newFileEol ?? 'lf'
     });
 

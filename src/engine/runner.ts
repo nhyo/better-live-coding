@@ -14,6 +14,7 @@ import {
   PacingSettings,
   ResolvedPace,
   characterDelay,
+  editorEffect,
   fileSwitchPause,
   operationEndPause,
   resolvePace,
@@ -173,8 +174,6 @@ export class StepRunner {
     const file = operation.file;
     const eol = eolString(this.host.eolOf(file));
     const characters = [...text];
-    const effects = operation.effects ?? {};
-    const autoEffects = this.settings.editorEffects && effects.auto !== false;
     let typed = '';
     let cursor = start;
     for (let index = 0; index < characters.length; index += 1) {
@@ -196,24 +195,12 @@ export class StepRunner {
           pace
         })
       );
-      if (this.settings.editorEffects) {
-        const previous = characters[index - 1] ?? '';
-        const suggest =
-          (autoEffects && character === '.' && /[\w$)\]]/.test(previous) && /[\w$]/.test(characters[index + 1] ?? '')) ||
-          (effects.suggestAfter ?? []).some((item) => typed.endsWith(item));
-        const hints =
-          (autoEffects && character === '(' && /[\w$]/.test(previous)) || (effects.parameterHintsAfter ?? []).some((item) => typed.endsWith(item));
-        if (suggest || hints) {
-          if (suggest) await this.host.triggerSuggest();
-          else await this.host.triggerParameterHints();
-          const visible = this.settings.humanMode
-            ? pace === 'slow'
-              ? this.settings.suggestionVisibleMs
-              : Math.min(240, this.settings.suggestionVisibleMs)
-            : Math.min(150, this.settings.suggestionVisibleMs);
-          await this.wait(visible);
-          await this.host.hideWidgets();
-        }
+      const effect = editorEffect(this.settings, operation, pace, characters, index, typed);
+      if (effect) {
+        if (effect.kind === 'suggest') await this.host.triggerSuggest();
+        else await this.host.triggerParameterHints();
+        await this.wait(effect.visibleMs);
+        await this.host.hideWidgets();
       }
     }
   }

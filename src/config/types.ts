@@ -163,3 +163,8 @@ export function operationText(operation: Operation): string {
 export function operationLabel(operation: Operation, index: number): string {
   return operation.label ?? `${operation.type} ${operation.file} #${index + 1}`;
 }
+
+/** Decides the rhythm: the same seed always types the same way. */
+export function presentationSeed(presentation: Presentation): string {
+  return presentation.humanMode?.seed ?? presentation.title;
+}
