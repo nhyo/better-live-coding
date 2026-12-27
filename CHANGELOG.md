@@ -5,6 +5,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- *Set Playback Speed*, *Play Faster* (`Ctrl+Alt+.`) and *Play Slower* (`Ctrl+Alt+,`): from 0.5× to 3×, also while a step
+  is being typed. The Steps panel shows how much typing time is left.
+
+### Changed
+
+- Typing keeps the configured rhythm more exactly. Delays of timers and the editor are made up for, so presentations may
+  play faster than before with the same settings.
+
 ## [1.7.0] - 2026-12-27
 
 ### Added

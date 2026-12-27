@@ -200,6 +200,13 @@ Human Mode 默认开启，且完全确定（基于 seed、步骤、操作和字�
 
 `"pace": "auto"`（默认）时，import、函数定义和 endpoint 定义使用慢速，其余使用快速；可在步骤或操作上设置 `pace` 覆盖。
 
+### 速度与时长
+
+`Ctrl+Alt+.` 加快，`Ctrl+Alt+,` 放慢（macOS 用 `Cmd`），范围 0.5× 到 3×。正在打字时也能调，并按工作区记住。
+**Better Live Coding: Set Playback Speed**（设置播放速度，步骤面板标题栏也有按钮）会列出每种速度下打字要花多久。
+步骤面板显示当前步骤和剩余部分的打字时间，不包括你在步骤之间讲解的时间。
+VS Code 输入每个字符本身要几毫秒，所以快节奏的代码在 3× 时可能比显示的时间长。
+
 ## VS Code 原生提示
 
 输入时，扩展会在 `identifier.` 之后调用 `editor.action.triggerSuggest`，在 `identifier(` 之后调用
@@ -221,6 +228,9 @@ Human Mode 默认开启，且完全确定（基于 seed、步骤、操作和字�
 | Better Live Coding: Start Presentation Mode | 开始演示 | |
 | Better Live Coding: Run Next Step | 播放下一步 | `Enter`（演示模式且编辑器获得焦点） |
 | Better Live Coding: Pause or Resume | 暂停或继续 | `Ctrl+Alt+P` / `Cmd+Alt+P` |
+| Better Live Coding: Set Playback Speed | 设置播放速度 | |
+| Better Live Coding: Play Faster | 加快播放 | `Ctrl+Alt+.` / `Cmd+Alt+.` |
+| Better Live Coding: Play Slower | 放慢播放 | `Ctrl+Alt+,` / `Cmd+Alt+,` |
 | Better Live Coding: Skip Current Animation | 跳过当前动画 | `Ctrl+Alt+S` / `Cmd+Alt+S` |
 | Better Live Coding: Restart Current Step | 重播当前步骤 | `Ctrl+Alt+R` / `Cmd+Alt+R` |
 | Better Live Coding: Restart from Initial Checkpoint | 从头重新开始 | |

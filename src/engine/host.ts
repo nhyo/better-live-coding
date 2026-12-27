@@ -38,3 +38,26 @@ export interface Clock {
 export const realClock: Clock = {
   sleep: (milliseconds) => new Promise((resolve) => setTimeout(resolve, Math.max(0, milliseconds)))
 };
+
+/** Playback speeds offered to the presenter; 1 is the configured rhythm. */
+export const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
+
+/** Delays longer than this are not made up for, so that typing never rushes after an interruption. */
+const MAX_LAG_MS = 60;
+
+/**
+ * Plays the rhythm at a speed that may change at any time. Timers and editor
+ * calls take a few milliseconds longer than asked for, which adds up over many
+ * characters; the next sleeps are shortened by that time.
+ */
+export function playbackClock(speed: () => number, clock: Clock = realClock, now: () => number = () => performance.now()): Clock {
+  let due = -Infinity;
+  return {
+    sleep: async (milliseconds) => {
+      const time = now();
+      if (time - due > MAX_LAG_MS) due = time;
+      due += Math.max(0, milliseconds) / speed();
+      if (due > time) await clock.sleep(due - time);
+    }
+  };
+}

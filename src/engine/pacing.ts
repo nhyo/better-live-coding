@@ -140,6 +140,20 @@ export function operationEndPause(settings: PacingSettings, pace: ResolvedPace):
   return pace === 'slow' ? settings.blockEndPauseMs : Math.round(settings.blockEndPauseMs * 0.4);
 }
 
+/** The suggestion or parameter hint shown after typing a character, and for how long. `typed` ends with that character. */
+export function editorEffect(settings: PacingSettings, operation: Operation, pace: ResolvedPace, characters: string[], index: number, typed: string): { kind: 'suggest' | 'hints'; visibleMs: number } | undefined {
+  if (!settings.editorEffects) return undefined;
+  const effects = operation.effects ?? {};
+  const auto = effects.auto !== false;
+  const character = characters[index];
+  const previous = characters[index - 1] ?? '';
+  const suggest = (auto && character === '.' && /[\w$)\]]/.test(previous) && /[\w$]/.test(characters[index + 1] ?? '')) || (effects.suggestAfter ?? []).some((item) => typed.endsWith(item));
+  const hints = (auto && character === '(' && /[\w$]/.test(previous)) || (effects.parameterHintsAfter ?? []).some((item) => typed.endsWith(item));
+  if (!suggest && !hints) return undefined;
+  const limit = !settings.humanMode ? 150 : pace === 'slow' ? Infinity : 240;
+  return { kind: suggest ? 'suggest' : 'hints', visibleMs: Math.min(limit, settings.suggestionVisibleMs) };
+}
+
 /** Total deterministic typing time for a text (used by previews, replays and tests). */
 export function estimateTypingMs(settings: PacingSettings, text: string, base: Omit<CharacterContext, 'index' | 'character' | 'previous' | 'next'>): number {
   const characters = [...text];
