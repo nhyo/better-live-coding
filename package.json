@@ -2,7 +2,7 @@
   "name": "better-live-coding",
   "displayName": "Better Live Coding",
   "description": "Configurable, deterministic live-coding presentations for VS Code: semantic steps, Human Mode typing, multi-file demos and checkpoints.",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "publisher": "better-live-coding",
   "license": "MIT",
   "author": "nhyo",
