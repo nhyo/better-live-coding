@@ -272,7 +272,7 @@ async function run(window: Window, { root, app, config }: { root: string; app: s
   assert.match(read(app), /wrong = 0/, 'Escape keeps the code of the learner');
   await window.command('Better Live Coding: Practice: Write This Step for Me');
   await window.dialog('replaced by the script');
-  await window.click('.monaco-dialog-box .monaco-button');
+  await window.choose('Write This Step');
   await until(() => (read(app) === first ? true : undefined), 'the step is written');
   await window.command('Better Live Coding: Exit Presentation Mode');
   log('practice asks before it replaces the code of the learner');
