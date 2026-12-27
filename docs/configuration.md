@@ -38,6 +38,7 @@ is treated as the starting state and a warning asks you to run *Generate Checkpo
 
 - Ids use letters, digits, `.`, `_` and `-`. Chapter ids are unique; step ids are unique across the presentation.
 - `objective` appears in the preview and the status-bar tooltip.
+- `notes` (steps only) are speaker notes, one point per line. They appear only in the presenter view.
 - `thinking` defaults to the step title and is shown as `Thinking · …` before typing.
 - `pace` on a step applies to all its operations unless an operation sets its own.
 

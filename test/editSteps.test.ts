@@ -22,6 +22,7 @@ test('steps are described and grouped without touching the original', () => {
   const original = demo();
   const edit = (change: StepEdit) => editPresentation(original, change);
   assert.equal(edit({ kind: 'title', step: 2, title: ' New ' }).chapters[1].steps[0].title, 'New');
+  assert.equal(edit({ kind: 'notes', step: 0, notes: ' a\nb ' }).chapters[0].steps[0].notes, 'a\nb');
   const described = edit({ kind: 'objective', step: 0, objective: 'Do it' });
   assert.equal(described.chapters[0].steps[0].objective, 'Do it');
   assert.ok(!('objective' in editPresentation(described, { kind: 'objective', step: 0, objective: ' ' }).chapters[0].steps[0]));
@@ -35,7 +36,7 @@ test('steps are described and grouped without touching the original', () => {
 
 test('only sensible edits are offered', () => {
   const presentation = demo();
-  assert.deepEqual([0, 1, 2].map((step) => availableEdits(presentation, step).slice(2)), [['merge', 'moveDown', 'chapterTitle'], ['moveUp', 'splitChapter'], ['chapterTitle', 'joinChapter']]);
+  assert.deepEqual([0, 1, 2].map((step) => availableEdits(presentation, step).slice(3)), [['merge', 'moveDown', 'chapterTitle'], ['moveUp', 'splitChapter'], ['chapterTitle', 'joinChapter']]);
   assert.throws(() => editPresentation(presentation, { kind: 'merge', step: 1 }), /not possible/);
   for (const step of [-1, 3]) assert.throws(() => locateStep(presentation, step), /does not exist/);
 });
@@ -43,10 +44,11 @@ test('only sensible edits are offered', () => {
 test('joined steps keep their rhythm and descriptions', () => {
   const presentation = demo();
   const [first, second] = presentation.chapters[0].steps;
-  Object.assign(first, { pace: 'slow', objective: 'One.' });
-  Object.assign(second, { thinking: 'Hm', objective: 'Two.' });
+  Object.assign(first, { pace: 'slow', objective: 'One.', notes: 'Say one' });
+  Object.assign(second, { thinking: 'Hm', objective: 'Two.', notes: 'Say two' });
   const [merged, ...rest] = editPresentation(presentation, { kind: 'merge', step: 0 }).chapters[0].steps;
   assert.equal(rest.length, 0);
+  assert.equal(merged.notes, 'Say one\nSay two');
   assert.deepEqual([merged.id, merged.title, merged.objective, merged.pace], ['a', 'a', 'One. Two.', undefined]);
   assert.deepEqual(merged.operations.map((operation) => [operation.file, operation.pace, operation.thinking]), [['a', 'slow', undefined], ['b', undefined, 'Hm']]);
 });

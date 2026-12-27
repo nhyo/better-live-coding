@@ -194,6 +194,12 @@
         "category": "Better Live Coding"
       },
       {
+        "command": "betterLiveCoding.presenterView",
+        "title": "%command.presenterView%",
+        "category": "Better Live Coding",
+        "icon": "$(multiple-windows)"
+      },
+      {
         "command": "betterLiveCoding.generateCheckpoints",
         "title": "%command.generateCheckpoints%",
         "category": "Better Live Coding"
@@ -517,6 +523,11 @@
           "command": "betterLiveCoding.setSpeed",
           "when": "view == betterLiveCoding.preview && betterLiveCoding.presentationAvailable",
           "group": "navigation@1"
+        },
+        {
+          "command": "betterLiveCoding.presenterView",
+          "when": "view == betterLiveCoding.preview && betterLiveCoding.presentationAvailable",
+          "group": "navigation@2"
         }
       ],
       "view/item/context": [

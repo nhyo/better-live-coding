@@ -29,6 +29,7 @@ It is technology-independent: no framework or file layout is built into the exte
   replacements, auto-scroll, cursor placement; widgets close before typing continues.
 - **Non-linear order** – write the button before its handler, jump to the backend and come back.
 - **Improvise** – change the code between two steps; the remaining steps continue on top of your edits.
+- **Speaker notes** – what you want to say about each step, in a separate window for your own screen.
 - **Practice mode** – learners write the steps themselves; each one is checked, with hints and the solution on request.
 - **Checkpoints** – initial state plus one checkpoint per step, recognised after a crash or reload; Skip, Restart and
   Restore write only declared files.
@@ -105,6 +106,7 @@ your branches, commits and staged changes are not changed.
 Recorded and imported steps only have a title. Run **Better Live Coding: Edit Steps** (also in the Recording panel) to:
 
 - change the title of a step, or describe its objective, which is shown in the Steps panel and to learners in practice mode;
+- write speaker notes for a step, see [Speaker notes](#speaker-notes);
 - join a step with the next one, for example after importing very small commits;
 - split a step in two: check the changes that come first, and the others become the next step. Checking a later change also
   lets you explain it first; join the steps again to change only the order;
@@ -160,6 +162,20 @@ the step: edit the right side and save. The correction is carried through all la
 If the mistake was there before the first step, choose *Correct the starting files* at the top of the list, edit the file and save.
 The same rules apply. The recorded start is changed in `.better-live-coding/checkpoints/initial.json`; with
 `workspace.initialDirectory`, the file in that folder is changed. Only files that belong to the presentation are listed.
+
+## Speaker notes
+
+Choose a step in *Edit Steps* and *Write speaker notes*. Put ` / ` between the points; each one becomes a line. Then run
+**Better Live Coding: Open Presenter View** (also in the toolbar of the Steps panel). It opens in a window of its own:
+
+- the notes of the step you have just shown, and of the next one;
+- the title of the step after that, your progress and the typing time left.
+
+Move the window to a screen that the audience does not see and share only the window with the code. Click into the code before
+you press Enter. Code is never opened in the window with the notes.
+
+The notes are stored in `presentation.json` as `notes`, so everyone who gets that file can read them. They do not appear in the
+Steps panel, the handout or practice mode.
 
 ## Export a handout
 
@@ -321,6 +337,7 @@ Disable with `betterLiveCoding.editorEffects: false` or `"effects": { "auto": fa
 | Better Live Coding: Restore Checkpoint | |
 | Better Live Coding: Validate Presentation | |
 | Better Live Coding: Preview Steps | |
+| Better Live Coding: Open Presenter View | |
 | Better Live Coding: Generate Checkpoints | |
 | Better Live Coding: Generate Candidate Operations from Two Directories | |
 | Better Live Coding: Edit Steps | |

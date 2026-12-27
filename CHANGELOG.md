@@ -5,6 +5,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Speaker notes: write what you want to say about a step in *Edit Steps*. *Open Presenter View* shows the notes, the next step and
+  the time left in a window of its own, for a screen that the audience does not see.
+
 ## [1.15.1] - 2026-12-27
 
 ### Fixed

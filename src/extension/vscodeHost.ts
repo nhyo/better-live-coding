@@ -12,6 +12,7 @@ import { EditSuppressor } from '../engine/suppressor';
 import { resolveInside } from '../checkpoints/fileStore';
 import { BOM, Eol, Position, normalizeEol } from '../utilities/text';
 import { isInside } from '../utilities/paths';
+import { columnForCode } from './presenterView';
 import { t } from '../utilities/l10n';
 
 const RELOAD_TIMEOUT_MS = 2000;
@@ -45,7 +46,7 @@ export class VscodeHost implements EditorHost {
     const visible = vscode.window.visibleTextEditors.find((editor) => editor.document.uri.toString() === uri.toString());
     if (visible && vscode.window.activeTextEditor === visible) return visible;
     const document = this.document(uri) ?? (await vscode.workspace.openTextDocument(uri));
-    return vscode.window.showTextDocument(document, { preview: false, preserveFocus: false, viewColumn: visible?.viewColumn });
+    return vscode.window.showTextDocument(document, { preview: false, preserveFocus: false, viewColumn: visible?.viewColumn ?? columnForCode() });
   }
 
   async readFile(file: string): Promise<string | undefined> {
@@ -183,7 +184,7 @@ export class VscodeHost implements EditorHost {
       const document = this.document(uri);
       if (document?.isDirty) {
         // Discard unsaved presentation-owned content before deleting.
-        await vscode.window.showTextDocument(document, { preview: false });
+        await vscode.window.showTextDocument(document, { preview: false, viewColumn: columnForCode() });
         await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor');
       }
       if (await hasBom(uri.fsPath)) this.deletedWithBom.add(file);
@@ -198,7 +199,7 @@ export class VscodeHost implements EditorHost {
     await this.suppressor.run(file, async () => {
       const active = vscode.window.activeTextEditor;
       if (active?.document.uri.toString() !== uri.toString()) {
-        await vscode.window.showTextDocument(document, { preview: false, preserveFocus: false });
+        await vscode.window.showTextDocument(document, { preview: false, preserveFocus: false, viewColumn: columnForCode() });
       }
       try {
         await vscode.commands.executeCommand('workbench.action.files.saveWithoutFormatting');

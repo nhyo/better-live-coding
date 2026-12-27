@@ -25,6 +25,7 @@ import { Resolution } from '../presentation/improvise';
 import { Recording } from '../presentation/recording';
 import { FileSet } from '../engine/operations';
 import { loadProject } from '../presentation/project';
+import { lineToNotes, notesToLine } from '../presentation/presenter';
 import { Revision, START, correctableFiles } from '../presentation/reviseStep';
 import { stepParts } from '../presentation/splitStep';
 import { t } from '../utilities/l10n';
@@ -312,7 +313,7 @@ function pickStep(presentation: Presentation, active: number, undoable: number, 
   for (const chapter of presentation.chapters) {
     items.push({ label: chapter.title, kind: vscode.QuickPickItemKind.Separator });
     for (const step of chapter.steps) {
-      items.push({ label: `${index + 1}. ${step.title}`, detail: step.objective ?? t('$(info) No objective yet: learners in practice mode only see the title.'), step: index });
+      items.push({ label: `${index + 1}. ${step.title}`, description: step.notes ? '$(comment)' : undefined, detail: step.objective ?? t('$(info) No objective yet: learners in practice mode only see the title.'), step: index });
       index += 1;
     }
   }
@@ -353,6 +354,7 @@ async function promptEdit(presentation: Presentation, index: number, correctable
     code: [t('$(code) Correct the code'), t('later steps are adapted')],
     title: [t('$(edit) Change the title'), step.title],
     objective: [t('$(note) Describe the objective'), step.objective],
+    notes: [t('$(comment) Write speaker notes'), notesToLine(step.notes) || t('only you see them')],
     merge: [t('$(fold-down) Join with the next step'), chapter.steps[at.step + 1]?.title],
     split: [t('$(split-horizontal) Split the step'), start && t('{0} parts', stepParts(step, start).length)],
     moveUp: [t('$(arrow-up) Move up'), at.step > 0 ? t('before "{0}"', chapter.steps[at.step - 1].title) : undefined],
@@ -383,6 +385,15 @@ async function promptEdit(presentation: Presentation, index: number, correctable
       ignoreFocusOut: true
     });
     return objective === undefined ? undefined : { kind, step: index, objective };
+  }
+  if (kind === 'notes') {
+    const line = await vscode.window.showInputBox({
+      title: `${index + 1}. ${step.title}`,
+      prompt: t('What do you want to say about this step? Put " / " between the points. Leave empty to remove the notes.'),
+      value: notesToLine(step.notes),
+      ignoreFocusOut: true
+    });
+    return line === undefined || line === notesToLine(step.notes) ? undefined : { kind, step: index, notes: lineToNotes(line) };
   }
   if (kind === 'split') return promptSplit(step, index, start!);
   const title = await vscode.window.showInputBox({

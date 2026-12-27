@@ -106,6 +106,7 @@
         "id": { "$ref": "#/definitions/id" },
         "title": { "type": "string", "minLength": 1, "description": "Step title shown in the status bar and preview." },
         "objective": { "type": "string", "description": "Teaching objective of the step." },
+        "notes": { "type": "string", "description": "Speaker notes, one point per line. Shown only in the presenter view, never in the handout or in practice mode." },
         "pace": { "$ref": "#/definitions/pace" },
         "thinking": { "type": "string", "description": "Text shown as 'Thinking · …' before typing. Defaults to the title." },
         "operations": {

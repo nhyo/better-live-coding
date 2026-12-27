@@ -30,6 +30,8 @@ a person before presenting:
       removes nothing.
 - [ ] *Correct the starting files*: the tab says *Starting file*, saving changes the steps, and *Undo the last edit* restores both.
 - [ ] `Ctrl+Alt+.` and `Ctrl+Alt+,` change the speed while a step is being typed; the panel shows the new time.
+- [ ] *Open Presenter View* with a second screen: the window can be moved there and follows the presentation; it stays in place while
+      code is typed.
 - [ ] *Export Handout*: the save dialog suggests `handout.md`, and the preview opens after saving.
 - [ ] Practice: write a step by hand; the links in the Steps panel work; *Write this step for me* and *Start this step again*
       ask before replacing your code; Enter, suggestions and Tab behave normally.

@@ -11,6 +11,7 @@
   "command.showRecordedChange": "查看录制的改动",
   "command.start": "开始演示",
   "command.editSteps": "编辑步骤",
+  "command.presenterView": "打开演讲者视图",
   "command.exportHandout": "导出讲义",
   "command.startPractice": "开始练习",
   "command.practiceHint": "练习：给我提示",

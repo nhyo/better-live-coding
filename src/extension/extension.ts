@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import { Controller } from './controller';
 import { GitImporter } from './gitImporter';
 import { HandoutExporter } from './handoutExporter';
+import { PresenterView } from './presenterView';
 import { PreviewViewProvider } from './previewView';
 import { Recorder } from './recorder';
 import { RecordingView } from './recordingView';
@@ -11,7 +12,13 @@ import { setTranslator } from '../utilities/l10n';
 export function activate(context: vscode.ExtensionContext): { controller: Controller; recorder: Recorder; recordingView: RecordingView; gitImporter: GitImporter; stepEditor: StepEditor; handoutExporter: HandoutExporter } {
   setTranslator((message, ...values) => vscode.l10n.t(message, ...values));
   const preview = new PreviewViewProvider();
-  const controller = new Controller(context, preview);
+  const presenterView = new PresenterView();
+  const controller = new Controller(context, {
+    update: (state) => {
+      preview.update(state);
+      presenterView.update(state);
+    }
+  });
   const recorder = new Recorder(controller);
   const recordingView = new RecordingView(recorder);
   const gitImporter = new GitImporter(controller, recorder);
@@ -19,7 +26,7 @@ export function activate(context: vscode.ExtensionContext): { controller: Contro
   recorder.insertRecording = (root, recording) => stepEditor.insert(root, recording);
   const handoutExporter = new HandoutExporter(controller);
   controller.recorder = recorder;
-  context.subscriptions.push(controller, recorder, recordingView, stepEditor, vscode.window.registerWebviewViewProvider(PreviewViewProvider.viewId, preview));
+  context.subscriptions.push(controller, presenterView, recorder, recordingView, stepEditor, vscode.window.registerWebviewViewProvider(PreviewViewProvider.viewId, preview));
 
   const commands: Record<string, (argument?: unknown) => Promise<unknown>> = {
     'betterLiveCoding.initialize': () => controller.initialize(),
@@ -49,6 +56,10 @@ export function activate(context: vscode.ExtensionContext): { controller: Contro
     'betterLiveCoding.restoreCheckpoint': () => controller.restoreCheckpoint(),
     'betterLiveCoding.validate': () => controller.validate(),
     'betterLiveCoding.previewSteps': () => controller.previewSteps(),
+    'betterLiveCoding.presenterView': async () => {
+      await controller.preparePreview();
+      await presenterView.open();
+    },
     'betterLiveCoding.generateCheckpoints': () => controller.generateCheckpoints(),
     'betterLiveCoding.generateCandidates': () => controller.generateCandidates(),
     'betterLiveCoding.exit': () => controller.exit()

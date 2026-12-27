@@ -142,7 +142,7 @@ export function validatePresentationObject(data: unknown): LoadResult {
         error(t('Each step must be an object.'), stepAt, { chapterId });
         return;
       }
-      checkKnownKeys(step, ['id', 'title', 'objective', 'pace', 'thinking', 'operations'], stepAt, warning);
+      checkKnownKeys(step, ['id', 'title', 'objective', 'notes', 'pace', 'thinking', 'operations'], stepAt, warning);
       const stepId = typeof step.id === 'string' ? step.id : undefined;
       if (!stepId || !ID_PATTERN.test(stepId)) {
         error(t('Step {0} of chapter "{1}" needs an "id" made of letters, digits, ".", "_" or "-".', stepIndex + 1, chapterId), `${stepAt}.id`, { chapterId });
@@ -157,7 +157,7 @@ export function validatePresentationObject(data: unknown): LoadResult {
       }
       const context = { chapterId, stepId };
       if (typeof step.title !== 'string' || step.title.trim() === '') error(t('Step "{0}" needs a "title".', stepId), `${stepAt}.title`, context);
-      for (const key of ['objective', 'thinking'] as const) {
+      for (const key of ['objective', 'notes', 'thinking'] as const) {
         if (step[key] !== undefined && typeof step[key] !== 'string') error(t('"{0}" must be a string.', key), `${stepAt}.${key}`, context);
       }
       if (step.pace !== undefined && !PACES.includes(step.pace as string)) {

@@ -206,6 +206,11 @@ export class Window {
     await until(async () => (await this.evaluate<boolean>(`![...document.querySelectorAll(${JSON.stringify(selector)})].some((element) => element.getClientRects().length > 0)`)) || undefined, `${selector} disappears`, timeout);
   }
 
+  /** Goes back to this window when another one was opened. */
+  async activate(): Promise<void> {
+    await this.call('Page.bringToFront');
+  }
+
   /** Runs a command from the command palette. */
   async command(title: string, attempts = 5): Promise<void> {
     const open = async () => (await this.evaluate<boolean>(`[...document.querySelectorAll('.quick-input-widget input')].some((input) => input.getClientRects().length > 0 && input.value === '>')`)) || undefined;

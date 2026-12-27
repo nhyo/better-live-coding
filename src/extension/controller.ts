@@ -19,7 +19,6 @@ import { PreviewState, formatDuration, statusText } from '../presentation/previe
 import { NextResult, PresentationSession, SavedSession, SessionStore } from '../presentation/session';
 import { CONFIG_README, STARTER_PRESENTATION } from '../presentation/template';
 import { isInside } from '../utilities/paths';
-import { PreviewViewProvider } from './previewView';
 import { VscodeHost } from './vscodeHost';
 import { Resolution } from '../presentation/improvise';
 import { PracticeFile, checkFiles } from '../presentation/practice';
@@ -61,7 +60,7 @@ export class Controller implements vscode.Disposable {
 
   constructor(
     private readonly context: vscode.ExtensionContext,
-    private readonly preview: PreviewViewProvider
+    private readonly preview: { update(state: PreviewState | undefined): void }
   ) {
     this.output = vscode.window.createOutputChannel('Better Live Coding');
     this.statusItem = vscode.window.createStatusBarItem('betterLiveCoding.status', vscode.StatusBarAlignment.Left, 100);
@@ -649,6 +648,12 @@ export class Controller implements vscode.Disposable {
   }
 
   async previewSteps(): Promise<void> {
+    await this.preparePreview();
+    await vscode.commands.executeCommand('betterLiveCoding.preview.focus');
+  }
+
+  /** Loads the presentation if none was used yet. */
+  async preparePreview(): Promise<void> {
     if (!this.project) {
       const folder = await this.pickFolder(true);
       if (folder) {
@@ -657,7 +662,6 @@ export class Controller implements vscode.Disposable {
       }
     }
     this.refreshPreview();
-    await vscode.commands.executeCommand('betterLiveCoding.preview.focus');
   }
 
   /** Shows a presentation that was just changed. Its positions may differ, so nothing of the last session is kept. */
