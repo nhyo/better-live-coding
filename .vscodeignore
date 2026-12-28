@@ -8,6 +8,7 @@
 !schemas/**
 !media/icon.png
 !media/sidebar.svg
+!media/walkthrough/**
 !README.md
 !README.zh-CN.md
 !CHANGELOG.md
