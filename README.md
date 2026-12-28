@@ -50,10 +50,10 @@ during the talk, you can skip, restart or restore any step.
 ## Installation
 
 Search for **Better Live Coding** in the Extensions view of VS Code. If it is not listed in your editor, download
-`better-live-coding-1.17.0.vsix` from the [latest release](https://github.com/nhyo/better-live-coding/releases/latest), then:
+`better-live-coding-1.18.0.vsix` from the [latest release](https://github.com/nhyo/better-live-coding/releases/latest), then:
 
 ```bash
-code --install-extension better-live-coding-1.17.0.vsix
+code --install-extension better-live-coding-1.18.0.vsix
 ```
 
 or use *Extensions → … → Install from VSIX…*. Requires VS Code 1.90 or newer.

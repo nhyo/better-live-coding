@@ -5,6 +5,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.18.0] - 2026-12-27
+
 ### Added
 
 - A *Get Started* walkthrough shows how to record, play and present. VS Code opens it after the installation; it is also under
@@ -199,6 +201,7 @@ All notable changes to this project are documented here. The format follows
 - Example: Basic TypeScript.
 - Unit, headless replay and VS Code integration tests; CI on Windows and Linux; tag-based VSIX releases.
 
+[1.18.0]: https://github.com/nhyo/better-live-coding/releases/tag/v1.18.0
 [1.17.0]: https://github.com/nhyo/better-live-coding/releases/tag/v1.17.0
 [1.16.0]: https://github.com/nhyo/better-live-coding/releases/tag/v1.16.0
 [1.15.1]: https://github.com/nhyo/better-live-coding/releases/tag/v1.15.1

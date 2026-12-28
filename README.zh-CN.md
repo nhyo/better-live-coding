@@ -39,10 +39,10 @@
 
 ## 安装
 
-在 VS Code 的扩展视图中搜索 **Better Live Coding** 并安装。如果你的编辑器里搜不到，从 [最新 Release](https://github.com/nhyo/better-live-coding/releases/latest) 下载 `better-live-coding-1.17.0.vsix`，然后：
+在 VS Code 的扩展视图中搜索 **Better Live Coding** 并安装。如果你的编辑器里搜不到，从 [最新 Release](https://github.com/nhyo/better-live-coding/releases/latest) 下载 `better-live-coding-1.18.0.vsix`，然后：
 
 ```bash
-code --install-extension better-live-coding-1.17.0.vsix
+code --install-extension better-live-coding-1.18.0.vsix
 ```
 
 或在“扩展 → … → 从 VSIX 安装…”中选择文件。需要 VS Code 1.90 或更新版本。
