@@ -120,3 +120,22 @@ jobs:
               --title "Better Live Coding ${GITHUB_REF_NAME}" \
               --notes-file "${notes}"
           fi
+
+  marketplace:
+    name: Publish to the VS Code Marketplace
+    # Off until the publisher trusts this workflow, see CONTRIBUTING.md. Can also be started by hand for a tag.
+    if: startsWith(github.ref, 'refs/tags/v') && vars.PUBLISH_TO_MARKETPLACE == 'true'
+    needs: release
+    runs-on: ubuntu-latest
+    environment: marketplace
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: vsix
+      - name: Publish the tested VSIX
+        run: npx --yes @vscode/vsce@4.1.1 publish --oidc --skip-duplicate --packagePath better-live-coding-*.vsix

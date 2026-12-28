@@ -58,4 +58,19 @@ describe how you tested them. Do not add trailers or attribution lines to commit
 
 1. Update `version` in `package.json` and add a `CHANGELOG.md` entry.
 2. Commit, then tag `vX.Y.Z` and push the tag.
-3. The `Release` workflow runs the full test matrix and, only if it passes, attaches the VSIX to a GitHub release.
+3. The `CI` workflow runs the full test matrix and, only if it passes, attaches the VSIX to a GitHub release and publishes the
+   same file to the VS Code Marketplace.
+
+### Set up Marketplace publishing (once)
+
+No token is stored: the Marketplace trusts this workflow through
+[Trusted Publishing](https://code.visualstudio.com/api/working-with-extensions/publishing-extension).
+
+1. Sign in at <https://marketplace.visualstudio.com/manage> and create a publisher with the ID `better-live-coding`. It must match
+   `publisher` in `package.json` and cannot be changed later.
+2. Open the publisher, select *Trusted Publishing* and create a policy: repository owner `nhyo`, repository
+   `better-live-coding`, workflow `ci.yml`, environment `marketplace`.
+3. Set the repository variable `PUBLISH_TO_MARKETPLACE` to `true`:
+   `gh variable set PUBLISH_TO_MARKETPLACE --body true`.
+4. The next release is published automatically. To publish one that already exists: `gh workflow run ci.yml --ref vX.Y.Z`
+   (1.18.0 or newer).

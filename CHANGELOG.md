@@ -5,6 +5,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- A *Get Started* walkthrough shows how to record, play and present. VS Code opens it after the installation; it is also under
+  *Welcome: Open Walkthrough…*.
+- Releases can be published to the VS Code Marketplace.
+
 ## [1.17.0] - 2026-12-27
 
 ### Added

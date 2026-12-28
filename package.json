@@ -14,6 +14,8 @@
   "bugs": {
     "url": "https://github.com/nhyo/better-live-coding/issues"
   },
+  "qna": "https://github.com/nhyo/better-live-coding/issues",
+  "pricing": "Free",
   "icon": "media/icon.png",
   "galleryBanner": {
     "color": "#1e1e2e",
@@ -24,8 +26,15 @@
     "presentation",
     "demo",
     "teaching",
+    "tutorial",
+    "workshop",
+    "screencast",
     "typing animation",
-    "workshop"
+    "code walkthrough",
+    "speaker notes",
+    "record",
+    "编程教学",
+    "现场编码"
   ],
   "engines": {
     "vscode": "^1.90.0",
@@ -553,6 +562,49 @@
         "view": "betterLiveCoding.recordingView",
         "contents": "%welcome.record%",
         "when": "!betterLiveCoding.recording"
+      }
+    ],
+    "walkthroughs": [
+      {
+        "id": "gettingStarted",
+        "title": "%walkthrough.title%",
+        "description": "%walkthrough.description%",
+        "steps": [
+          {
+            "id": "record",
+            "title": "%walkthrough.record.title%",
+            "description": "%walkthrough.record.description%",
+            "media": {
+              "markdown": "%walkthrough.record.media%"
+            },
+            "completionEvents": [
+              "onCommand:betterLiveCoding.finishRecording",
+              "onCommand:betterLiveCoding.importCommits"
+            ]
+          },
+          {
+            "id": "play",
+            "title": "%walkthrough.play.title%",
+            "description": "%walkthrough.play.description%",
+            "media": {
+              "markdown": "%walkthrough.play.media%"
+            },
+            "completionEvents": [
+              "onCommand:betterLiveCoding.nextStep"
+            ]
+          },
+          {
+            "id": "present",
+            "title": "%walkthrough.present.title%",
+            "description": "%walkthrough.present.description%",
+            "media": {
+              "markdown": "%walkthrough.present.media%"
+            },
+            "completionEvents": [
+              "onCommand:betterLiveCoding.presenterView"
+            ]
+          }
+        ]
       }
     ]
   },

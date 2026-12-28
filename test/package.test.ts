@@ -42,6 +42,25 @@ test('every command used in menus and views is contributed', () => {
   for (const welcome of manifest.contributes.viewsWelcome) for (const [, id] of welcome.contents.matchAll(/command:([\w.]+)/g)) assert.ok(known.has(id), id);
 });
 
+test('the walkthrough only uses existing commands and packaged pages, in both languages', () => {
+  const known = new Set(manifest.contributes.commands.map((command: { command: string }) => command.command));
+  const [{ steps }] = manifest.contributes.walkthroughs;
+  assert.equal(steps.length, 3);
+  for (const step of steps) {
+    for (const [, id] of `${step.description} ${step.completionEvents.join(' ')}`.matchAll(/(?:command:|onCommand:)([\w.]+)/g)) assert.ok(known.has(id) || id.startsWith('workbench.'), id);
+    for (const texts of [english, chinese]) assert.ok(fs.existsSync(path.join(ROOT, texts[`walkthrough.${step.id}.media`])), step.id);
+  }
+});
+
+test('only a tested release is published to the Marketplace, without a stored token', () => {
+  const workflow = fs.readFileSync(path.join(ROOT, '.github/workflows/ci.yml'), 'utf8').replace(/\r\n/g, '\n');
+  const job = workflow.slice(workflow.indexOf('\n  marketplace:'));
+  assert.match(job, /if: startsWith\(github\.ref, 'refs\/tags\/v'\)/);
+  assert.match(job, /needs: release/);
+  assert.match(job, /--oidc/);
+  assert.doesNotMatch(job, /secrets\./);
+});
+
 test('manifest texts exist in English and Chinese, with the same command links', () => {
   const used = [...source.matchAll(/"%([\w.]+)%"/g)].map((match) => match[1]).sort();
   assert.deepEqual(Object.keys(english).sort(), used);

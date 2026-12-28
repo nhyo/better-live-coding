@@ -108,6 +108,13 @@ async function run(window: Window, { root, app, config, slow }: { root: string; 
     await closeSteps();
   };
 
+  await window.command('Welcome: Open Walkthrough...');
+  await window.pick('Get Started with Better Live Coding');
+  await window.see('.gettingStartedContainer', 'Record your code once');
+  await window.press('w', true);
+  await window.gone('.gettingStartedContainer');
+  log('the walkthrough opens');
+
   // Switching the files can overwrite work, so nothing may happen before the answer.
   const own = `${START}// my own work\n`;
   fs.writeFileSync(app, own);

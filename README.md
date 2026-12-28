@@ -2,14 +2,22 @@
 
 **English** · [简体中文](README.zh-CN.md)
 
-Better Live Coding turns any project into a **deterministic, rehearsable live-coding presentation inside VS Code**.
-You describe chapters and *semantic steps* in a JSON file; while presenting, every **Enter** types the next step into
-real editors — with syntax highlighting, diagnostics, IntelliSense and parameter hints — across as many files as you
-need, in the order a real developer would write them. Checkpoints let you skip, restart and recover at any moment.
+**Live coding without typos.** Write the code once while recording. In your talk, lesson or video, every **Enter** types the
+next step into real VS Code editors, at a human pace, with syntax highlighting and IntelliSense, across as many files as you
+need. You talk; the code is right every time.
 
-It is technology-independent: no framework or file layout is built into the extension.
+It works with any language or framework, and everything stays on your computer.
 
 ![Better Live Coding demo: each Enter types the next semantic step, with IntelliSense and parameter hints, while the output panel logs every verified step](docs/images/demo.gif)
+
+## Try it in two minutes
+
+1. Open a project and run **Better Live Coding: Start Recording** from the Command Palette.
+2. Write some code, press `Ctrl+Alt+N` (`Cmd+Alt+N`) and give the step a title. Repeat for each step.
+3. Run **Finish Recording**, choose *Play from the Beginning* and press **Enter**.
+
+Is the code already in Git? [Turn commits into steps](#create-a-presentation-from-git-commits) instead. If something goes wrong
+during the talk, you can skip, restart or restore any step.
 
 ## Features
 
@@ -41,8 +49,8 @@ It is technology-independent: no framework or file layout is built into the exte
 
 ## Installation
 
-Download `better-live-coding-1.17.0.vsix` from the
-[latest release](https://github.com/nhyo/better-live-coding/releases/latest), then:
+Search for **Better Live Coding** in the Extensions view of VS Code. If it is not listed in your editor, download
+`better-live-coding-1.17.0.vsix` from the [latest release](https://github.com/nhyo/better-live-coding/releases/latest), then:
 
 ```bash
 code --install-extension better-live-coding-1.17.0.vsix

@@ -2,14 +2,20 @@
 
 [English](README.md) · **简体中文**
 
-Better Live Coding 把任何项目变成 **可确定复现、可反复彩排的 VS Code 现场编码演示**。
-你在一个 JSON 文件中描述章节（Chapter）和*语义步骤*（Step）；演示时每按一次 **Enter**，扩展就在真实的编辑器里
-输入下一个步骤——保留语法高亮、诊断、IntelliSense 和参数提示——可以跨任意多个文件，并按照真实开发者的顺序编写。
-Checkpoint 让你随时跳过、重来和恢复。
+**现场写代码，不再出错。** 先录制一遍写代码的过程；演讲、讲课或录视频时，每按一次 **Enter**，下一步的代码就会以真人打字的
+节奏出现在真实的 VS Code 编辑器里，带语法高亮和 IntelliSense，可以跨任意多个文件。你只管讲，代码每次都对。
 
-扩展本身与技术栈无关：任何框架或文件结构都不会写死在扩展中。
+适用于任何语言和框架，所有内容都留在你的电脑上。
 
 ![Better Live Coding 演示：每按一次 Enter 输入下一个语义步骤，带 IntelliSense 和参数提示，输出面板记录每个已验证的步骤](docs/images/demo.gif)
+
+## 两分钟上手
+
+1. 打开一个项目，在命令面板中运行 **Better Live Coding: 开始录制**。
+2. 写一段代码，按 `Ctrl+Alt+N`（Mac 上是 `Cmd+Alt+N`），给这一步起个标题。每一步都这样做。
+3. 运行**完成录制**，选择*从头播放*，然后按 **Enter**。
+
+代码已经在 Git 里？可以直接把提交变成步骤。演讲中出了状况，可以随时跳过、重来或恢复任意一步。
 
 ## 功能
 
@@ -33,7 +39,7 @@ Checkpoint 让你随时跳过、重来和恢复。
 
 ## 安装
 
-从 [最新 Release](https://github.com/nhyo/better-live-coding/releases/latest) 下载 `better-live-coding-1.17.0.vsix`，然后：
+在 VS Code 的扩展视图中搜索 **Better Live Coding** 并安装。如果你的编辑器里搜不到，从 [最新 Release](https://github.com/nhyo/better-live-coding/releases/latest) 下载 `better-live-coding-1.17.0.vsix`，然后：
 
 ```bash
 code --install-extension better-live-coding-1.17.0.vsix

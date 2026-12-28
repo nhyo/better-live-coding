@@ -27,6 +27,7 @@ const KEYS: Record<string, [code: string, virtual: number, text?: string]> = {
   q: ['KeyQ', 81],
   r: ['KeyR', 82],
   s: ['KeyS', 83],
+  w: ['KeyW', 87],
   '.': ['Period', 190],
   ',': ['Comma', 188]
 };

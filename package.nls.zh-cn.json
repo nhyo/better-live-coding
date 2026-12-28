@@ -1,5 +1,5 @@
 {
-  "description": "在 VS Code 中进行可配置、可重复的现场编程演示：语义化步骤、拟人打字节奏、多文件演示和检查点。",
+  "description": "现场写代码不再出错：代码先写一遍，演示时每按一次 Enter，就在真实的编辑器里打出下一步。支持讲稿、排练计时和练习模式。",
   "command.initialize": "初始化演示",
   "command.importCommits": "从 Git 提交生成演示",
   "command.startRecording": "开始录制",
@@ -50,5 +50,16 @@
   "setting.suggestionVisibleMs": "继续打字前，智能提示和参数提示显示多久。",
   "setting.editorEffects": "打字时在 `标识符.` 后显示智能提示，在 `标识符(` 后显示参数提示。候选项只显示，不会被采用。",
   "welcome.play": "此文件夹已有演示，按 Enter 逐步播放，也可以[编辑步骤](command:betterLiveCoding.editSteps)或[导出讲义](command:betterLiveCoding.exportHandout)。\n[$(debug-restart) 从头播放](command:betterLiveCoding.restartAll)\n[$(play) 从当前状态继续](command:betterLiveCoding.start)\n想自己动手？跟着步骤写代码，每一步都会检查。\n[$(mortar-board) 开始练习](command:betterLiveCoding.startPractice)",
-  "welcome.record": "把代码写一遍就能生成演示。每写完一步记录一次，打错和返工的过程不会被录下来。\n[开始录制](command:betterLiveCoding.startRecording)\n代码已经在 Git 里？可以把提交直接变成步骤。\n[$(git-commit) 从 Git 提交生成](command:betterLiveCoding.importCommits)"
+  "welcome.record": "把代码写一遍就能生成演示。每写完一步记录一次，打错和返工的过程不会被录下来。\n[开始录制](command:betterLiveCoding.startRecording)\n代码已经在 Git 里？可以把提交直接变成步骤。\n[$(git-commit) 从 Git 提交生成](command:betterLiveCoding.importCommits)",
+  "walkthrough.title": "Better Live Coding 入门",
+  "walkthrough.description": "把代码录制一遍，然后一步一步播放。",
+  "walkthrough.record.title": "把代码录制一遍",
+  "walkthrough.record.description": "打开要演示的项目，一边录制一边写代码。\n[打开文件夹](command:workbench.action.files.openFolder)\n[开始录制](command:betterLiveCoding.startRecording)\n代码已经在 Git 里？可以[把提交变成步骤](command:betterLiveCoding.importCommits)。",
+  "walkthrough.play.title": "按 Enter 播放",
+  "walkthrough.play.description": "文件会回到起始状态，每按一次 Enter 就打出下一步。\n[从头播放](command:betterLiveCoding.restartAll)",
+  "walkthrough.present.title": "准备演讲",
+  "walkthrough.present.description": "写下每一步要说的话，演讲时显示在你自己的屏幕上。\n[编辑步骤](command:betterLiveCoding.editSteps)\n[打开演讲者视图](command:betterLiveCoding.presenterView)",
+  "walkthrough.record.media": "media/walkthrough/record.zh-cn.md",
+  "walkthrough.play.media": "media/walkthrough/play.zh-cn.md",
+  "walkthrough.present.media": "media/walkthrough/present.zh-cn.md"
 }

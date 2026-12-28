@@ -1,5 +1,5 @@
 {
-  "description": "Configurable, deterministic live-coding presentations for VS Code: semantic steps, Human Mode typing, multi-file demos and checkpoints.",
+  "description": "Live coding without typos: write the code once, then every Enter types the next step into real editors. With speaker notes, rehearsal timing and practice mode.",
   "command.initialize": "Initialize Presentation",
   "command.importCommits": "Create Presentation from Git Commits",
   "command.startRecording": "Start Recording",
@@ -50,5 +50,16 @@
   "setting.suggestionVisibleMs": "How long IntelliSense / parameter hints stay visible before typing continues.",
   "setting.editorEffects": "Trigger IntelliSense after `identifier.` and parameter hints after `identifier(` while typing. Candidates are only shown, never accepted.",
   "welcome.play": "This folder has a presentation. Play it with Enter, step by step, [edit its steps](command:betterLiveCoding.editSteps) or [export a handout](command:betterLiveCoding.exportHandout).\n[$(debug-restart) Play from the Beginning](command:betterLiveCoding.restartAll)\n[$(play) Continue from the Current State](command:betterLiveCoding.start)\nLearn by writing it yourself; every step is checked.\n[$(mortar-board) Practice](command:betterLiveCoding.startPractice)",
-  "welcome.record": "Create a presentation by writing the code once. Mark each finished step; typos and detours are not recorded.\n[Start Recording](command:betterLiveCoding.startRecording)\nAlready have the code in Git? Turn commits into steps.\n[$(git-commit) Create from Git Commits](command:betterLiveCoding.importCommits)"
+  "welcome.record": "Create a presentation by writing the code once. Mark each finished step; typos and detours are not recorded.\n[Start Recording](command:betterLiveCoding.startRecording)\nAlready have the code in Git? Turn commits into steps.\n[$(git-commit) Create from Git Commits](command:betterLiveCoding.importCommits)",
+  "walkthrough.title": "Get Started with Better Live Coding",
+  "walkthrough.description": "Record your code once and play it back step by step.",
+  "walkthrough.record.title": "Record your code once",
+  "walkthrough.record.description": "Open the project you want to present and write the code while recording.\n[Open Folder](command:workbench.action.files.openFolder)\n[Start Recording](command:betterLiveCoding.startRecording)\nAlready have the code in Git? [Turn commits into steps](command:betterLiveCoding.importCommits).",
+  "walkthrough.play.title": "Play it with Enter",
+  "walkthrough.play.description": "The files go back to their starting state. Every Enter types the next step.\n[Play from the Beginning](command:betterLiveCoding.restartAll)",
+  "walkthrough.present.title": "Prepare your talk",
+  "walkthrough.present.description": "Write down what you want to say about each step and see it on your own screen.\n[Edit Steps](command:betterLiveCoding.editSteps)\n[Open the Presenter View](command:betterLiveCoding.presenterView)",
+  "walkthrough.record.media": "media/walkthrough/record.md",
+  "walkthrough.play.media": "media/walkthrough/play.md",
+  "walkthrough.present.media": "media/walkthrough/present.md"
 }
