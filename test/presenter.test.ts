@@ -36,6 +36,19 @@ test('the presenter sees the notes of the last and the next step', () => {
   assert.match(render(undefined), /No presentation loaded/);
 });
 
+test('the presenter sees whether this run is slower than the last one', () => {
+  const shown = (run: object, more = {}) => /class="run">(.*?)</.exec(render(state(1, { run: () => run, ...more })))?.[1];
+  const minute = 60_000;
+  assert.equal(shown({ elapsed: 4.6 * minute, behind: 1.6 * minute, total: 9 * minute, step: 5000 }), '4 min so far · 2 min slower than last time · last time 9 min 0 s in total');
+  assert.equal(shown({ elapsed: 4 * minute, behind: -minute, total: 9 * minute }), '4 min so far · 1 min faster than last time · last time 9 min 0 s in total');
+  assert.equal(shown({ elapsed: 5000, behind: 0, total: minute }), 'Just started · as fast as last time · last time 1 min 0 s in total');
+  assert.equal(shown({ total: minute }), 'last time 1 min 0 s in total');
+  assert.equal(shown({ elapsed: 5000 }), 'Just started');
+  assert.equal(shown({}), undefined);
+  assert.equal(shown({ elapsed: 5000 }, { practice: { hint: 0, files: [] } }), undefined, 'practice is not measured');
+  assert.match(render(state(1, { run: () => ({ step: 80_000 }) })), /Last time you spent 1 min 20 s on this step/);
+});
+
 test('notes stay out of the side panel, the handout and practice mode', () => {
   for (const html of [renderPreviewHtml(state(1), 'n', 'c'), createHandout(demo, checkpoints), render(state(1, { practice: { hint: 0, files: [] } }))]) assert.doesNotMatch(html, /then more/);
 });

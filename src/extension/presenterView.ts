@@ -7,10 +7,14 @@ import { PreviewState } from '../presentation/preview';
 import { t } from '../utilities/l10n';
 
 const VIEW_TYPE = 'betterLiveCoding.presenter';
+/** The time so far goes on while nothing else happens. */
+const REFRESH_MS = 5000;
 
 export class PresenterView implements vscode.Disposable {
   private panel: vscode.WebviewPanel | undefined;
   private state: PreviewState | undefined;
+  private shown = '';
+  private timer: NodeJS.Timeout | undefined;
 
   dispose(): void {
     this.panel?.dispose();
@@ -18,7 +22,17 @@ export class PresenterView implements vscode.Disposable {
 
   update(state: PreviewState | undefined): void {
     this.state = state;
-    if (this.panel) this.panel.webview.html = renderPresenterHtml(state, randomBytes(16).toString('base64'), this.panel.webview.cspSource);
+    this.render();
+  }
+
+  private render(): void {
+    if (!this.panel) return;
+    const { cspSource } = this.panel.webview;
+    // Replacing the page scrolls to its top, so only when something is different.
+    const content = renderPresenterHtml(this.state, '', cspSource);
+    if (content === this.shown) return;
+    this.shown = content;
+    this.panel.webview.html = renderPresenterHtml(this.state, randomBytes(16).toString('base64'), cspSource);
   }
 
   async open(): Promise<void> {
@@ -28,7 +42,12 @@ export class PresenterView implements vscode.Disposable {
     }
     const panel = vscode.window.createWebviewPanel(VIEW_TYPE, t('Presenter View'), vscode.ViewColumn.Active, { enableScripts: false, localResourceRoots: [] });
     this.panel = panel;
-    panel.onDidDispose(() => (this.panel = undefined));
+    this.timer = setInterval(() => this.render(), REFRESH_MS);
+    panel.onDidDispose(() => {
+      clearInterval(this.timer);
+      this.panel = undefined;
+      this.shown = '';
+    });
     this.update(this.state);
     await vscode.commands.executeCommand('workbench.action.moveEditorToNewWindow');
     // Other files should not open next to the notes.

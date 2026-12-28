@@ -5,6 +5,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- The presenter view compares your run with the last complete one: time so far, slower or faster, and how long you spent on the
+  coming step.
+
 ## [1.16.0] - 2026-12-27
 
 ### Added

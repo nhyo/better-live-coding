@@ -7,6 +7,7 @@ import { FlatStep, Presentation } from '../config/types';
 import { resolvePace } from '../engine/pacing';
 import { t } from '../utilities/l10n';
 import { PracticeFile, describeSpot } from './practice';
+import { RunTiming } from './rehearsal';
 
 /** The only commands that links in the panel may run. */
 export const PRACTICE_COMMANDS = ['betterLiveCoding.practiceHint', 'betterLiveCoding.practiceCompare', 'betterLiveCoding.practiceSolution', 'betterLiveCoding.restartStep'];
@@ -26,6 +27,8 @@ export interface PreviewState {
   practice?: { hint: number; files: PracticeFile[] };
   /** Typing time in milliseconds at the chosen speed, for the current step and from there to the end. */
   timing?: { speed: number; step: number; remaining: number };
+  /** Real time of this run and the last one, measured when it is called. Only for the presenter. */
+  run?: () => RunTiming;
 }
 
 export function formatDuration(milliseconds: number): string {

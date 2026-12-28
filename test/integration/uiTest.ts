@@ -278,6 +278,7 @@ async function run(window: Window, { root, app, config, slow }: { root: string; 
   }, 'the cursor is in the code');
   await window.press('Enter');
   await steps(2);
+  await window.seeInPanel('Just started');
   assert.match(await window.seeInPanel('Just shown'), /Just shown\s+Add a value\s+Mention the types[^]*Next step \(Enter\)\s+Create a helper/);
   await window.command('Better Live Coding: Exit Presentation Mode');
   log('speaker notes were written and followed the presentation in a window of their own');
