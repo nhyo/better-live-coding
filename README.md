@@ -169,13 +169,25 @@ Choose a step in *Edit Steps* and *Write speaker notes*. Put ` / ` between the p
 **Better Live Coding: Open Presenter View** (also in the toolbar of the Steps panel). It opens in a window of its own:
 
 - the notes of the step you have just shown, and of the next one;
-- the title of the step after that, your progress and the typing time left.
+- the title of the step after that, your progress and the typing time left;
+- the time so far, compared with your last complete run.
 
 Move the window to a screen that the audience does not see and share only the window with the code. Click into the code before
 you press Enter. Code is never opened in the window with the notes.
 
 The notes are stored in `presentation.json` as `notes`, so everyone who gets that file can read them. They do not appear in the
 Steps panel, the handout or practice mode.
+
+### Rehearse your timing
+
+Typing is only part of a talk, so the extension measures the whole run, explanations and pauses included. Present once from the
+first step to the last. The next time, the presenter view shows whether you are slower or faster than in that run, how long it
+took in total, and how long you spent on the coming step.
+
+- A run counts only if it starts with the first step, leaves out none and does not go back to an earlier one. Each complete run
+  replaces the times of the one before. The time after the last step is not included.
+- The times belong to the steps: they are kept when you correct code or move steps. After you add steps, rehearse once more.
+- They are stored on your computer by VS Code, not in the project, and never sent anywhere. Practice mode is not measured.
 
 ## Export a handout
 

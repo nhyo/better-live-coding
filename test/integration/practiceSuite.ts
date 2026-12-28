@@ -10,6 +10,7 @@ interface Api {
   handoutExporter: { create(root: string): Promise<string> };
   controller: {
     presenting: boolean;
+    run: { elapsed?: number; behind?: number; total?: number };
     speed: number;
     practice: { hint: number; files: { file: string; kind: string }[] };
     session?: { steps: { step: { title: string; objective?: string } }[]; running: boolean; restore(index: number): Promise<string[]>; machine: { completedSteps: number } };
@@ -140,20 +141,28 @@ export async function run(): Promise<void> {
   const isNotes = (tab: vscode.Tab) => tab.input instanceof vscode.TabInputWebview && tab.input.viewType.endsWith('betterLiveCoding.presenter');
   const notesGroup = () => vscode.window.tabGroups.all.find((group) => group.tabs.some(isNotes))!;
   await command('start');
+  assert.equal(done(), 0);
+  assert.equal(controller.run.elapsed, undefined);
   while (controller.session!.machine.completedSteps < controller.session!.steps.length) {
     await command('presenterView');
     await wait(() => vscode.window.tabGroups.activeTabGroup === notesGroup(), 'the presenter view is active');
     const before = done();
     await command('nextStep');
     assert.equal(done(), before + 1);
+    if (controller.session!.machine.completedSteps < controller.session!.steps.length) assert.ok(controller.run.elapsed! > 0);
     assert.equal(notesGroup().tabs.length, 1, 'code never opens next to the notes');
   }
+  const { total } = controller.run;
+  assert.ok(total! > 0, 'a complete run is measured');
+  await controller.session!.restore(0);
+  await command('nextStep');
+  assert.deepEqual([controller.run.total, typeof controller.run.behind], [total, 'number'], 'the next run is compared with it');
   assert.ok(vscode.window.tabGroups.all.length > 1, 'the notes have a window of their own');
   await controller.session!.restore(0);
   await command('exit');
   await vscode.window.tabGroups.close(notesGroup());
   await vscode.commands.executeCommand('workbench.action.closeAllEditors');
-  log('✓ code is typed outside the window with the speaker notes');
+  log('✓ code is typed outside the window with the speaker notes, and the run is timed');
 
   await command('startPractice');
   assert.equal(controller.session!.steps[0].step.objective, 'Declare second');

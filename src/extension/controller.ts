@@ -16,6 +16,7 @@ import { PacingSettings, resolvePacing } from '../engine/pacing';
 import { hasStoredStart } from '../presentation/editSteps';
 import { MANIFEST, Project, formatDiagnostic, loadProject, validateProject } from '../presentation/project';
 import { PreviewState, formatDuration, statusText } from '../presentation/preview';
+import { RehearsalClock, RunTiming, StepTimes } from '../presentation/rehearsal';
 import { NextResult, PresentationSession, SavedSession, SessionStore } from '../presentation/session';
 import { CONFIG_README, STARTER_PRESENTATION } from '../presentation/template';
 import { isInside } from '../utilities/paths';
@@ -31,6 +32,7 @@ const CONTEXT_RUNNING = 'betterLiveCoding.running';
 const CONTEXT_AVAILABLE = 'betterLiveCoding.presentationAvailable';
 /** Read-only documents with the solution of the current practice step. */
 const SPEED_KEY = 'betterLiveCoding.speed';
+const TIMES_KEY = 'betterLiveCoding.times:';
 const SOLUTION_SCHEME = 'better-live-coding-solution';
 /** Pause in typing before a practice step is checked. */
 const PRACTICE_DELAY_MS = 300;
@@ -51,6 +53,7 @@ export class Controller implements vscode.Disposable {
   private solutionRevision = 0;
   /** Typing time per step of the project it was computed for. */
   private estimates: { project: Project; steps: number[] } | undefined;
+  private readonly clock = new RehearsalClock();
   presentationAvailable = false;
   /** Set on activation; a presentation must not rewrite files that are being recorded. */
   recorder: { readonly isRecording: boolean; resume(): Promise<void> } | undefined;
@@ -189,6 +192,7 @@ export class Controller implements vscode.Disposable {
       return false;
     }
     this.project = project;
+    this.clock.stop();
     this.host = new VscodeHost(project.workingDirectory, (text) => this.updateStatus(text), this.output);
     const store = this.sessionStore(root, practice);
     this.session = new PresentationSession({
@@ -297,6 +301,7 @@ export class Controller implements vscode.Disposable {
       vscode.window.showInformationMessage(t('All presentation steps are complete.'));
       return;
     }
+    this.clock.begin(this.session.machine.completedSteps, Date.now());
     const pending = this.session.next(resolution);
     await this.setContext();
     this.refreshPreview();
@@ -346,6 +351,7 @@ export class Controller implements vscode.Disposable {
         if (session.improvised.length > 0) this.output.appendLine(`Kept your edits in ${session.improvised.join(', ')}.`);
         if (this.practicing) break;
         const next = session.nextStep;
+        if (!next) await this.saveTimes();
         if (next) vscode.window.setStatusBarMessage(t('✓ {0} · Enter for "{1}"', result.step.step.title, next.step.title), 5000);
         else if (session.improvised.length > 0) vscode.window.showInformationMessage(t('All live-coding steps are complete. Your own edits were kept.'));
         else vscode.window.showInformationMessage(t('All live-coding steps are complete and verified.'));
@@ -488,6 +494,7 @@ export class Controller implements vscode.Disposable {
     await this.session?.exit();
     this.active = false;
     this.practicing = false;
+    this.clock.stop();
     this.stopWatchingPractice();
     await this.setContext();
     this.statusItem.hide();
@@ -707,6 +714,23 @@ export class Controller implements vscode.Disposable {
     this.refreshPreview();
   }
 
+  /** The last run from the beginning to the end, compared with this one. */
+  get run(): RunTiming {
+    const project = this.project;
+    if (!project?.checkpoints) return {};
+    const last = this.context.workspaceState.get<StepTimes>(TIMES_KEY + project.root);
+    return this.clock.compare(this.stepIds(), this.session?.machine.completedSteps ?? 0, last, Date.now());
+  }
+
+  private stepIds(): string[] {
+    return this.project?.checkpoints?.steps.map((flat) => flat.step.id) ?? [];
+  }
+
+  private async saveTimes(): Promise<void> {
+    const times = this.clock.finish(this.stepIds(), Date.now());
+    if (times && this.project) await this.context.workspaceState.update(TIMES_KEY + this.project.root, times);
+  }
+
   /** Milliseconds at normal speed from a step to the end, or for that step alone. */
   private typingTime(from: number, only = false): number | undefined {
     const project = this.project;
@@ -834,7 +858,8 @@ export class Controller implements vscode.Disposable {
       checkpointLabel: this.checkpointLabel(completed),
       improvised: this.active ? (session?.improvised ?? []) : [],
       practice: this.active && this.practicing ? this.practice : undefined,
-      timing: { speed: this.speed, step: (this.typingTime(completed, true) ?? 0) / this.speed, remaining: (this.typingTime(completed) ?? 0) / this.speed }
+      timing: { speed: this.speed, step: (this.typingTime(completed, true) ?? 0) / this.speed, remaining: (this.typingTime(completed) ?? 0) / this.speed },
+      run: () => this.run
     };
     this.preview.update(state);
   }

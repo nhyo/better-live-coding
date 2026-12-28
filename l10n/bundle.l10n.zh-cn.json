@@ -499,5 +499,12 @@
   "No speaker notes. Add them with Edit Steps.": "还没有讲稿，可以用“编辑步骤”添加。",
   "$(comment) Write speaker notes": "$(comment) 写讲稿",
   "only you see them": "只有你看得到",
-  "What do you want to say about this step? Put \" / \" between the points. Leave empty to remove the notes.": "这一步想讲什么？各要点之间用“ / ”隔开。留空则删除讲稿。"
+  "What do you want to say about this step? Put \" / \" between the points. Leave empty to remove the notes.": "这一步想讲什么？各要点之间用“ / ”隔开。留空则删除讲稿。",
+  "Last time you spent {0} on this step": "上次这一步用了 {0}",
+  "last time {0} in total": "上次共用 {0}",
+  "Just started": "刚开始",
+  "{0} min so far": "已进行 {0} 分钟",
+  "{0} min slower than last time": "比上次慢 {0} 分钟",
+  "{0} min faster than last time": "比上次快 {0} 分钟",
+  "as fast as last time": "与上次进度相同"
 }

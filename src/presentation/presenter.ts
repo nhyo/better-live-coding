@@ -2,6 +2,7 @@
 
 import { FlatStep } from '../config/types';
 import { t } from '../utilities/l10n';
+import { RunTiming } from './rehearsal';
 import { PreviewState, escapeHtml, formatDuration } from './preview';
 
 const SEPARATOR = ' / ';
@@ -33,7 +34,7 @@ export function renderPresenterHtml(state: PreviewState | undefined, nonce: stri
 <style nonce="${nonce}">
 body{font-family:var(--vscode-font-family);font-size:20px;line-height:1.5;color:var(--vscode-foreground);max-width:46em;margin:0 auto;padding:16px 24px}
 h1{font-size:1.5em;line-height:1.3;margin:4px 0 12px}h2{font-size:.8em;font-weight:600;margin:28px 0 0;color:var(--vscode-descriptionForeground)}
-ul{padding-left:1.1em;margin:8px 0}li{margin:8px 0}.muted{color:var(--vscode-descriptionForeground)}.small{font-size:.8em}
+ul{padding-left:1.1em;margin:8px 0}li{margin:8px 0}.run{font-weight:600;margin:0}.muted{color:var(--vscode-descriptionForeground)}.small{font-size:.8em}
 .before{border-bottom:1px solid var(--vscode-widget-border,#8884);padding-bottom:12px}.before h2{margin-top:12px}.before b{font-weight:600}
 </style></head><body>`];
   const end = '</body></html>';
@@ -49,15 +50,29 @@ ul{padding-left:1.1em;margin:8px 0}li{margin:8px 0}.muted{color:var(--vscode-des
       ].join(' · ')
     : t('All steps are complete.');
   parts.push(`<p class="muted small">${escapeHtml(progress)}</p>`);
+  const run = state.practice ? undefined : state.run?.();
+  if (run && (run.elapsed !== undefined || run.total !== undefined)) parts.push(`<p class="run">${escapeHtml(describeRun(run))}</p>`);
   // The code of a step is usually explained after it was typed, so its notes stay until the next one begins.
   const before = running ? undefined : steps[completedSteps - 1];
   if (before) parts.push(`<div class="before"><h2>${escapeHtml(t('Just shown'))}</h2><b>${escapeHtml(before.step.title)}</b>${renderNotes(before, state)}</div>`);
   if (current) {
-    parts.push(`<h2>${escapeHtml(running ? t('Current step') : t('Next step (Enter)'))}</h2><h1>${escapeHtml(current.step.title)}</h1>${renderNotes(current, state, true)}`);
+    parts.push(`<h2>${escapeHtml(running ? t('Current step') : t('Next step (Enter)'))}</h2><h1>${escapeHtml(current.step.title)}</h1>${run?.step === undefined ? '' : `<p class="muted small">${escapeHtml(t('Last time you spent {0} on this step', formatDuration(run.step)))}</p>`}${renderNotes(current, state, true)}`);
     const next = steps[completedSteps + 1];
     parts.push(`<h2>${escapeHtml(t('Afterwards'))}</h2><p>${escapeHtml(next ? next.step.title : t('Final step'))}</p>`);
   }
   return parts.join('\n') + end;
+}
+
+/** Whole minutes: the view changes rarely, and seconds would only distract. */
+function describeRun({ elapsed, behind, total }: RunTiming): string {
+  const length = total === undefined ? [] : [t('last time {0} in total', formatDuration(total))];
+  if (elapsed === undefined) return length.join('');
+  const minutes = Math.round((behind ?? 0) / 60_000);
+  return [
+    elapsed < 60_000 ? t('Just started') : t('{0} min so far', Math.floor(elapsed / 60_000)),
+    ...(behind === undefined ? [] : [minutes > 0 ? t('{0} min slower than last time', minutes) : minutes < 0 ? t('{0} min faster than last time', -minutes) : t('as fast as last time')]),
+    ...length
+  ].join(' · ');
 }
 
 function renderNotes(flat: FlatStep, state: PreviewState, placeholder = false): string {
